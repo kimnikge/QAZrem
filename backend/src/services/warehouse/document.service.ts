@@ -546,6 +546,9 @@ export async function cancelStockDocument(
     if (doc.status === 'cancelled') {
       throw new BadRequestError('Документ уже отменён');
     }
+    if (doc.order_id) {
+      throw new BadRequestError('Списание в заказ отменяется возвратом запчасти из заказа');
+    }
 
     if (doc.status === 'draft') {
       await client.query(

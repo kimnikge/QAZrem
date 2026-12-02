@@ -75,7 +75,8 @@ export function StockDocumentCardPage() {
           <button className="btn-secondary" onClick={() => navigate(`/warehouse/documents/${doc.id}/print`)}><Printer size={15} /> Печать</button>
           {doc.status === 'draft' && <button className="btn-secondary" onClick={() => setShowEdit(true)}>Редактировать</button>}
           {doc.status === 'draft' && <button className="btn-primary" disabled={busy} onClick={handlePost}>Провести</button>}
-          {doc.status !== 'cancelled' && <button className="btn-secondary" disabled={busy} onClick={handleCancel} style={{ color: '#ef4444' }}>Отменить</button>}
+          {doc.status !== 'cancelled' && !doc.order_id && <button className="btn-secondary" disabled={busy} onClick={handleCancel} style={{ color: '#ef4444' }}>Отменить</button>}
+          {doc.order_id && <span style={{ fontSize: 12, color: 'var(--text-muted)', alignSelf: 'center' }}>Отмена — возвратом из заказа</span>}
         </div>
       </div>
 

@@ -1,8 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Trash2, Wrench, Package } from 'lucide-react';
 import { getParts, getServices, type Part, type Service } from '../api';
+import type { Location } from '../api/locations';
 
-type SelectedPart = { part_id: number; quantity: number; name: string; sku: string; selling_price: string };
+type SelectedPart = {
+  part_id: number;
+  quantity: number;
+  name: string;
+  sku: string;
+  selling_price: string;
+  location_id: number;
+};
 type SelectedService = { service_id: number; quantity: number; name: string; price: string };
 
 interface Props {
@@ -10,9 +18,10 @@ interface Props {
   onPartsChange: (parts: SelectedPart[]) => void;
   selectedServices: SelectedService[];
   onServicesChange: (services: SelectedService[]) => void;
+  locations?: Location[];
 }
 
-export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, onServicesChange }: Props) {
+export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, onServicesChange, locations = [] }: Props) {
   const [allParts, setAllParts] = useState<Part[]>([]);
   const [allServices, setAllServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(false);
@@ -36,7 +45,8 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
       onPartsChange([...selectedParts, {
         part_id: part.id, quantity: 1,
         name: part.name, sku: part.sku,
-        selling_price: part.selling_price
+        selling_price: part.selling_price,
+        location_id: locations[0]?.id ?? 0,
       }]);
     }
   }
@@ -67,6 +77,12 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
     if (qty < 1) return;
     onPartsChange(selectedParts.map(p =>
       p.part_id === partId ? { ...p, quantity: qty } : p
+    ));
+  }
+
+  function updatePartLocation(partId: number, locationId: number) {
+    onPartsChange(selectedParts.map(p =>
+      p.part_id === partId ? { ...p, location_id: locationId } : p
     ));
   }
 
@@ -161,6 +177,14 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
               <Package size={12} style={{ color: 'var(--primary)', flexShrink: 0 }} />
               <span style={{ flex: 1 }}>{p.name} <span style={{ color: '#9aa0a6', fontSize: 12 }}>{p.sku}</span></span>
               <span style={{ fontWeight: 500 }}>{Number(p.selling_price)} ₸</span>
+              <select
+                value={p.location_id || ''}
+                onChange={e => updatePartLocation(p.part_id, Number(e.target.value))}
+                title="Склад списания"
+                style={{ padding: '5px 6px', border: '1px solid rgba(0,0,0,0.1)', borderRadius: 8, fontSize: 11, background: 'var(--card-bg)', maxWidth: 150 }}
+              >
+                {locations.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select>
               <input type="number" min={1} value={p.quantity}
                 onChange={e => updatePartQty(p.part_id, Number(e.target.value))}
                 style={{ width: 56, padding: '6px 8px', border: '1px solid rgba(0,0,0,0.1)', borderRadius: 8, fontSize: 13, textAlign: 'center' }} />

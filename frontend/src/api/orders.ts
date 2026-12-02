@@ -58,7 +58,7 @@ export function getOrders(params?: {
 
 export type OrderDetail = Order & {
   history: Array<{ id: number; from_status_name: string | null; to_status_name: string; comment: string | null; user_name: string; created_at: string }>;
-  parts: Array<{ id: number; part_name: string; sku: string; quantity_used: number; purchase_price_at_moment: string; selling_price_at_moment: string }>;
+  parts: Array<{ id: number; part_id: number; part_name: string; sku: string; quantity_used: number; purchase_price_at_moment: string; selling_price_at_moment: string; location_id: number | null; location_name: string | null; writeoff_document_id: number | null }>;
   services: Array<{ service_id: number; service_name: string; quantity: number; price_at_moment: string; master_commission_pct_at_moment: number }>;
   payments: Array<{ id: number; amount: string; payment_method_id: number; payment_method_name: string; is_prepayment: boolean; created_at: string; refunded_at: string | null; refund_reason: string | null; splits?: Array<{ id: number; account_id: number; account_name: string; amount: string }> }>;
   group_name: string | null;
@@ -78,7 +78,7 @@ export type CreateOrderInput = {
   source: string;
   estimated_cost?: number;
   discount?: number;
-  parts?: Array<{ part_id: number; quantity: number }>;
+  parts?: Array<{ part_id: number; quantity: number; location_id?: number }>;
   services?: Array<{ service_id: number; quantity?: number }>;
   group_id?: number;
   location_id?: number;
@@ -110,8 +110,11 @@ export function updateOrder(id: number, body: Record<string, unknown>) {
   return request(`/orders/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
 }
 
-export function assignPartToOrder(orderId: number, partId: number, quantity: number) {
-  return request(`/orders/${orderId}/parts`, { method: 'POST', body: JSON.stringify({ part_id: partId, quantity }) });
+export function assignPartToOrder(orderId: number, partId: number, quantity: number, locationId?: number) {
+  return request(`/orders/${orderId}/parts`, {
+    method: 'POST',
+    body: JSON.stringify({ part_id: partId, quantity, location_id: locationId }),
+  });
 }
 
 export function deleteOrderPart(orderId: number, partId: number) {

@@ -33,7 +33,8 @@ ordersRouter.use(requireAuth);
 
 const orderPartSchema = z.object({
   part_id: z.number().int().positive(),
-  quantity: z.number().int().positive()
+  quantity: z.number().int().positive(),
+  location_id: z.number().int().positive().optional().nullable(),
 });
 
 const orderServiceSchema = z.object({
@@ -94,7 +95,8 @@ const updateStatusSchema = z.object({
 
 const assignPartsSchema = z.object({
   part_id: z.number().int().positive(),
-  quantity: z.number().int().positive()
+  quantity: z.number().int().positive(),
+  location_id: z.number().int().positive().optional().nullable(),
 });
 
 // recalcOrderCost и STATUS_TRANSITIONS импортируются из services/order.service.ts
@@ -304,9 +306,10 @@ ordersRouter.get('/:id([0-9]+)', async (req, res, next) => {
 
     // Запчасти
     const partsResult = await pool.query(
-      `SELECT op.*, p.name AS part_name, p.sku
+      `SELECT op.*, p.name AS part_name, p.sku, l.name AS location_name
       FROM order_parts op
       JOIN parts p ON p.id = op.part_id
+      LEFT JOIN locations l ON l.id = op.location_id
       WHERE op.order_id = $1`,
       [id]
     );
@@ -621,9 +624,9 @@ ordersRouter.patch('/:id([0-9]+)/status', requireRole('admin', 'master'), async 
 ordersRouter.post('/:id([0-9]+)/parts', requireRole('admin', 'master'), async (req, res, next) => {
   try {
     const orderId = idParamSchema.parse(req.params.id);
-    const { part_id, quantity } = assignPartsSchema.parse(req.body);
+    const { part_id, quantity, location_id } = assignPartsSchema.parse(req.body);
 
-    const result = await assignPartToOrder(orderId, part_id, quantity);
+    const result = await assignPartToOrder(orderId, part_id, quantity, req.user!.userId, location_id);
 
     // Уведомления об остатках после списания (Блок 11 ТЗ)
     await checkStockAlerts(part_id);
@@ -655,26 +658,27 @@ ordersRouter.delete('/:id([0-9]+)/parts/:opId([0-9]+)', requireRole('admin'), as
       }
 
       const row = await dbClient.query(
-        `SELECT op.id, op.part_id, op.quantity_used, op.batch_id, op.purchase_price_at_moment, p.name
+        `SELECT op.id, op.part_id, op.quantity_used, op.batch_id, op.location_id,
+                op.purchase_price_at_moment, p.name
          FROM order_parts op JOIN parts p ON p.id = op.part_id
          WHERE op.id = $1 AND op.order_id = $2`,
         [opId, orderId]
       );
       if (row.rows.length === 0) throw new NotFoundError('Запчасть в заказе');
 
-      const { part_id, quantity_used, batch_id, purchase_price_at_moment, name } = row.rows[0];
+      const { part_id, quantity_used, batch_id, location_id, purchase_price_at_moment, name } = row.rows[0];
 
-      // Возвращаем на склад: в ту же партию или создаём служебную
+      // Возвращаем на склад: в ту же партию и на тот же склад
       let returnBatchId = batch_id as number | null;
       if (returnBatchId) {
-        await depositBatchStock(dbClient, returnBatchId, null, quantity_used);
+        await depositBatchStock(dbClient, returnBatchId, location_id ?? null, quantity_used);
       } else {
         const created = await createReturnBatch(
           dbClient,
           part_id,
           quantity_used,
           Number(purchase_price_at_moment || 0),
-          null,
+          location_id ?? null,
         );
         returnBatchId = created.batchId;
       }
@@ -684,9 +688,9 @@ ordersRouter.delete('/:id([0-9]+)/parts/:opId([0-9]+)', requireRole('admin'), as
 
       // Запись в part_movements с типом return_order
       await dbClient.query(
-        `INSERT INTO part_movements (part_id, type, quantity, order_id, batch_id)
-         VALUES ($1, 'return_order', $2, $3, $4)`,
-        [part_id, quantity_used, orderId, returnBatchId]
+        `INSERT INTO part_movements (part_id, type, quantity, order_id, batch_id, location_id)
+         VALUES ($1, 'return_order', $2, $3, $4, $5)`,
+        [part_id, quantity_used, orderId, returnBatchId, location_id ?? null]
       );
 
       // Пересчитать стоимость заказа

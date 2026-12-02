@@ -18,6 +18,84 @@ import { createNotification, checkStockAlerts } from './notifications.service.js
 /** Процент комиссии мастера по умолчанию */
 const DEFAULT_COMMISSION_PCT = 50;
 
+/** Склад, с которого списывается запчасть: явный или первый реальный. */
+async function resolveStockLocation(
+  client: PoolClient,
+  locationId?: number | null,
+): Promise<number> {
+  if (locationId) {
+    const res = await client.query(
+      'SELECT id FROM locations WHERE id = $1 AND is_stock_location = TRUE',
+      [locationId],
+    );
+    if (res.rows.length === 0) throw new BadRequestError('Выбранный склад не найден');
+    return res.rows[0].id;
+  }
+
+  const res = await client.query(
+    'SELECT id FROM locations WHERE is_stock_location = TRUE ORDER BY id LIMIT 1',
+  );
+  if (res.rows.length === 0) throw new BadRequestError('Не найден склад для списания');
+  return res.rows[0].id;
+}
+
+/**
+ * Создаёт проведённый writeoff-документ для списания запчасти в заказ
+ * и привязывает движения к документу. Работает в транзакции заказа.
+ */
+async function createOrderWriteoffDocument(
+  client: PoolClient,
+  orderId: number,
+  partId: number,
+  quantity: number,
+  userId: number,
+  locationId: number,
+  sellingPrice: number,
+  usedBatches: Array<{ batchId: number; batchNumber: string; qty: number; price: number; locationId: number }>,
+): Promise<number> {
+  const seq = await client.query(`SELECT nextval('stock_document_number_seq')::int AS n`);
+  const number = `WOF-${String(seq.rows[0].n).padStart(6, '0')}`;
+
+  const doc = await client.query(
+    `INSERT INTO stock_documents
+      (doc_type, number, status, from_location_id, order_id, comment,
+       created_by, posted_at)
+     VALUES ('writeoff', $1, 'posted', $2, $3, 'Списание в заказ', $4, NOW())
+     RETURNING id`,
+    [number, locationId, orderId, userId],
+  );
+  const documentId = doc.rows[0].id;
+
+  const first = usedBatches[0];
+  const item = await client.query(
+    `INSERT INTO stock_document_items
+      (document_id, part_id, batch_id, quantity, purchase_price, selling_price)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING id`,
+    [documentId, partId, first?.batchId ?? null, quantity, first?.price ?? 0, sellingPrice],
+  );
+  const itemId = item.rows[0].id;
+
+  for (const batch of usedBatches) {
+    await client.query(
+      `INSERT INTO part_movements
+        (part_id, type, quantity, order_id, document, batch_id, batch_number,
+         location_id, document_id, document_item_id)
+       VALUES ($1, 'outgoing', $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [partId, batch.qty, orderId, number, batch.batchId, batch.batchNumber,
+       batch.locationId, documentId, itemId],
+    );
+  }
+
+  await client.query(
+    `INSERT INTO stock_document_events (document_id, user_id, event_type, payload)
+     VALUES ($1, $2, 'created', $3), ($1, $2, 'posted', $4)`,
+    [documentId, userId, JSON.stringify({ number }), JSON.stringify({ order_id: orderId })],
+  );
+
+  return documentId;
+}
+
 // ─── Пересчёт стоимости заказа ─────────────────────────
 
 export async function recalcOrderCost(
@@ -157,8 +235,8 @@ export async function createOrder(
     );
 
     // --- Списание запчастей (FIFO) ---
-    const parts = (input.parts as Array<{ part_id: number; quantity: number }> | undefined) ?? [];
-    await writeoffParts(dbClient, orderId, parts);
+    const parts = (input.parts as Array<{ part_id: number; quantity: number; location_id?: number | null }> | undefined) ?? [];
+    await writeoffParts(dbClient, orderId, createdByUserId, parts);
 
     // --- Добавление услуг ---
     const services = (input.services as Array<{ service_id: number; quantity: number }> | undefined) ?? [];
@@ -297,6 +375,8 @@ export async function assignPartToOrder(
   orderId: number,
   partId: number,
   quantity: number,
+  userId: number,
+  locationId?: number | null,
 ): Promise<{ part_name: string; quantity: number }> {
   const dbClient = await pool.connect();
   try {
@@ -323,24 +403,30 @@ export async function assignPartToOrder(
       );
     }
 
+    const stockLocationId = await resolveStockLocation(dbClient, locationId);
+
     // FIFO-списание по партиям (единая реализация в lib/fifo.ts)
     const usedBatches = await withdrawFifo(
       dbClient,
       partId,
       quantity,
-      (missing) => `Несоответствие остатков: не хватает ${missing}шт в партиях`,
+      (missing) => `Недостаточно на выбранном складе: не хватает ${missing}шт.`,
+      stockLocationId,
+    );
+
+    const writeoffDocumentId = await createOrderWriteoffDocument(
+      dbClient, orderId, partId, quantity, userId, stockLocationId,
+      Number(selling_price), usedBatches,
     );
 
     for (const batch of usedBatches) {
       await dbClient.query(
-        `INSERT INTO order_parts (order_id, part_id, quantity_used, purchase_price_at_moment, selling_price_at_moment, batch_id)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [orderId, partId, batch.qty, batch.price, selling_price, batch.batchId],
-      );
-      await dbClient.query(
-        `INSERT INTO part_movements (part_id, type, quantity, order_id, batch_id, batch_number, location_id)
-         VALUES ($1, 'outgoing', $2, $3, $4, $5, $6)`,
-        [partId, batch.qty, orderId, batch.batchId, batch.batchNumber, batch.locationId],
+        `INSERT INTO order_parts
+          (order_id, part_id, quantity_used, purchase_price_at_moment,
+           selling_price_at_moment, batch_id, location_id, writeoff_document_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [orderId, partId, batch.qty, batch.price, selling_price, batch.batchId,
+         batch.locationId, writeoffDocumentId],
       );
     }
 
@@ -366,7 +452,8 @@ export async function assignPartToOrder(
 async function writeoffParts(
   client: PoolClient,
   orderId: number,
-  parts: Array<{ part_id: number; quantity: number }>,
+  userId: number,
+  parts: Array<{ part_id: number; quantity: number; location_id?: number | null }>,
 ): Promise<void> {
   for (const part of parts) {
     const stock = await client.query(
@@ -381,6 +468,7 @@ async function writeoffParts(
     }
 
     const sellingPrice = Number(stock.rows[0].selling_price);
+    const stockLocationId = await resolveStockLocation(client, part.location_id);
 
     // FIFO-списание по партиям (единая реализация в lib/fifo.ts)
     const usedBatches = await withdrawFifo(
@@ -388,19 +476,23 @@ async function writeoffParts(
       part.part_id,
       part.quantity,
       (missing) =>
-        `Несоответствие остатков по запчасти #${part.part_id}: не хватает ${missing}шт в партиях`,
+        `Недостаточно запчасти #${part.part_id} на выбранном складе: не хватает ${missing}шт`,
+      stockLocationId,
+    );
+
+    const writeoffDocumentId = await createOrderWriteoffDocument(
+      client, orderId, part.part_id, part.quantity, userId,
+      stockLocationId, sellingPrice, usedBatches,
     );
 
     for (const batch of usedBatches) {
       await client.query(
-        `INSERT INTO order_parts (order_id, part_id, quantity_used, purchase_price_at_moment, selling_price_at_moment, batch_id)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [orderId, part.part_id, batch.qty, batch.price, sellingPrice, batch.batchId],
-      );
-      await client.query(
-        `INSERT INTO part_movements (part_id, type, quantity, order_id, batch_id, batch_number, location_id)
-         VALUES ($1, 'outgoing', $2, $3, $4, $5, $6)`,
-        [part.part_id, batch.qty, orderId, batch.batchId, batch.batchNumber, batch.locationId],
+        `INSERT INTO order_parts
+          (order_id, part_id, quantity_used, purchase_price_at_moment,
+           selling_price_at_moment, batch_id, location_id, writeoff_document_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [orderId, part.part_id, batch.qty, batch.price, sellingPrice, batch.batchId,
+         batch.locationId, writeoffDocumentId],
       );
     }
 

@@ -122,7 +122,7 @@ export function StockDocumentsPage({ type }: { type: StockDocumentType }) {
                       {doc.status === 'draft' && (
                         <button className="btn-icon" title="Провести" disabled={busyId === doc.id} onClick={() => handlePost(doc.id)} style={{ color: '#10b981' }}>✓</button>
                       )}
-                      {doc.status !== 'cancelled' && (
+                      {doc.status !== 'cancelled' && !doc.order_id && (
                         <button className="btn-icon" title="Отменить" disabled={busyId === doc.id} onClick={() => handleCancel(doc.id)} style={{ color: '#ef4444' }}>×</button>
                       )}
                     </div>

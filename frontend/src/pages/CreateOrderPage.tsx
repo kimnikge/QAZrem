@@ -22,7 +22,7 @@ export function CreateOrderPage() {
   });
   const [error, setError] = useState('');
   const [tab, setTab] = useState<'general' | 'parts'>('general');
-  const [selectedParts, setSelectedParts] = useState<Array<{ part_id: number; quantity: number; name: string; sku: string; selling_price: string }>>([]);
+  const [selectedParts, setSelectedParts] = useState<Array<{ part_id: number; quantity: number; name: string; sku: string; selling_price: string; location_id: number }>>([]);
   const [selectedServices, setSelectedServices] = useState<Array<{ service_id: number; quantity: number; name: string; price: string }>>([]);
 
   useEffect(() => {
@@ -52,7 +52,7 @@ export function CreateOrderPage() {
         deadline: form.deadline || undefined,
         priority: (form.priority as 'normal' | 'urgent' | 'critical') || undefined,
         source: form.source,
-        parts: selectedParts.length > 0 ? selectedParts.map(p => ({ part_id: p.part_id, quantity: p.quantity })) : undefined,
+        parts: selectedParts.length > 0 ? selectedParts.map(p => ({ part_id: p.part_id, quantity: p.quantity, location_id: p.location_id || undefined })) : undefined,
         services: selectedServices.length > 0 ? selectedServices.map(s => ({ service_id: s.service_id, quantity: s.quantity })) : undefined,
         group_id: form.group_id || undefined,
         location_id: form.location_id || undefined,
@@ -204,7 +204,7 @@ export function CreateOrderPage() {
         </div>
         <OrderParamsCard form={form} setForm={setForm} masters={masters} locations={locations} />
         </>)}
-        {tab === 'parts' && <OrderPartsTab selectedParts={selectedParts} onPartsChange={setSelectedParts} selectedServices={selectedServices} onServicesChange={setSelectedServices} />}
+        {tab === 'parts' && <OrderPartsTab selectedParts={selectedParts} onPartsChange={setSelectedParts} selectedServices={selectedServices} onServicesChange={setSelectedServices} locations={locations} />}
         <div className="glass-actions">
           <button type="button" className="glass-btn glass-btn-ghost" onClick={() => navigate('/')}>Отмена</button>
           <button type="button" className="glass-btn glass-btn-secondary" onClick={(e) => handleSubmit(e, 'create_new')}><Plus size={16} /> Сохранить и создать ещё</button>

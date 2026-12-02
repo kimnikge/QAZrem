@@ -1,9 +1,21 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Plus, Trash2, Wrench, Package } from 'lucide-react';
 import { getParts, assignPartToOrder, deleteOrderPart, getServices, assignServiceToOrder, deleteOrderService, type Part, type Service } from '../api';
+import { getLocations, type Location } from '../api/locations';
 import { useAuth } from '../context/AuthContext';
 
-type OrderPart = { id: number; part_name: string; sku: string; quantity_used: number; selling_price_at_moment: string };
+type OrderPart = {
+  id: number;
+  part_id: number;
+  part_name: string;
+  sku: string;
+  quantity_used: number;
+  selling_price_at_moment: string;
+  location_id: number | null;
+  location_name: string | null;
+  writeoff_document_id: number | null;
+};
 type OrderService = { service_id: number; service_name: string; quantity: number; price_at_moment: string; master_commission_pct_at_moment: number };
 
 interface Props {
@@ -28,18 +40,25 @@ export function OrderPartsSection({ orderId, initialParts, initialServices, onRe
 
   const [allParts, setAllParts] = useState<Part[]>([]);
   const [allServices, setAllServices] = useState<Service[]>([]);
+  const [locations, setLocations] = useState<Location[]>([]);
   const [loading, setLoading] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [itemType, setItemType] = useState<'part' | 'service'>(canManageParts ? 'part' : 'service');
   const [selectedPartId, setSelectedPartId] = useState('');
   const [selectedServiceId, setSelectedServiceId] = useState('');
   const [quantity, setQuantity] = useState(1);
+  const [selectedLocationId, setSelectedLocationId] = useState<number>(0);
 
   useEffect(() => {
     setLoading(true);
     Promise.all([
       getParts().then(setAllParts).catch(() => {}),
       getServices().then(setAllServices).catch(() => {}),
+      getLocations().then((rows) => {
+        const stockRows = rows.filter((row) => row.is_stock_location !== false);
+        setLocations(stockRows);
+        setSelectedLocationId((current) => current || stockRows[0]?.id || 0);
+      }).catch(() => {}),
     ]).finally(() => setLoading(false));
   }, []);
 
@@ -47,7 +66,7 @@ export function OrderPartsSection({ orderId, initialParts, initialServices, onRe
     try {
       if (itemType === 'part') {
         if (!selectedPartId) return;
-        await assignPartToOrder(orderId, Number(selectedPartId), quantity);
+        await assignPartToOrder(orderId, Number(selectedPartId), quantity, selectedLocationId || undefined);
         setSelectedPartId('');
       } else {
         if (!selectedServiceId) return;
@@ -138,6 +157,15 @@ export function OrderPartsSection({ orderId, initialParts, initialServices, onRe
                 </select>
               </div>
             )}
+            {itemType === 'part' && (
+              <div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 2 }}>Склад</div>
+                <select value={selectedLocationId || ''} onChange={e => setSelectedLocationId(Number(e.target.value))}
+                  style={{ padding: '6px 8px', border: '1px solid var(--border)', borderRadius: 6, fontSize: 12, background: 'var(--card-bg)', color: 'var(--text)' }}>
+                  {locations.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+                </select>
+              </div>
+            )}
             <div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 2 }}>Кол-во</div>
               <input type="number" min={1} value={quantity} onChange={e => setQuantity(Math.max(1, Number(e.target.value)))}
@@ -158,9 +186,15 @@ export function OrderPartsSection({ orderId, initialParts, initialServices, onRe
           <span className="modal-label" style={{ fontSize: 12 }}>
             <Package size={11} style={{ marginRight: 4, verticalAlign: 'middle', color: 'var(--primary)' }} />
             {p.part_name} ×{p.quantity_used}
+            {p.location_name ? <span style={{ color: 'var(--text-muted)', marginLeft: 4 }}>· {p.location_name}</span> : null}
           </span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span className="modal-value" style={{ fontSize: 13 }}>{Math.round(Number(p.selling_price_at_moment))} ₸</span>
+            {p.writeoff_document_id ? (
+              <Link to={`/warehouse/documents/${p.writeoff_document_id}`} style={{ fontSize: 11, color: 'var(--primary)' }}>
+                Документ
+              </Link>
+            ) : null}
             {!readOnly && canRemovePart && (
               <button onClick={() => handleRemovePart(p.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', padding: 2, display: 'flex' }} title="Вернуть на склад">
                 <Trash2 size={13} />

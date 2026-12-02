@@ -11,14 +11,41 @@ export type CategoryAttribute = {
   attr_options: string[] | null; sort_order: number; is_required: boolean;
 };
 export type InventorySheet = {
-  id: number; location_id: number | null; created_by: number; status: string;
+  id: number; location_id: number | null; category_id: number | null;
+  created_by: number; status: string;
   notes: string | null; created_at: string; completed_at: string | null;
+  reconciled_at: string | null;
   created_by_name: string; location_name: string | null;
 };
 export type InventoryItem = {
   id: number; sheet_id: number; part_id: number; expected_quantity: number;
   actual_quantity: number | null; notes: string | null;
   part_name?: string; sku?: string;
+  discrepancy?: number;
+  resolution_type: string | null;
+  resolution_document_id: number | null;
+  resolution_location_id: number | null;
+  resolution_category_id: number | null;
+  resolution_location_name?: string | null;
+  resolution_category_name?: string | null;
+  resolved_at: string | null;
+};
+export type InventorySummary = {
+  items_count: number;
+  counted: number;
+  pending: number;
+  discrepancies: number;
+  surplus: number;
+  shortage: number;
+  expected_total: number;
+  actual_total: number;
+  net_discrepancy: number;
+};
+export type ReconcileItemInput = {
+  item_id: number;
+  resolution_type?: 'writeoff' | 'receipt' | 'transfer' | 'category_change' | 'unknown';
+  location_id?: number | null;
+  category_id?: number | null;
 };
 export type Equipment = { id: number; name: string; master_id: number; quantity: number; notes: string | null; master_name?: string };
 
@@ -45,8 +72,14 @@ export function deleteCategoryAttribute(attrId: number) { return request<{ messa
 // ═══════════════════════════════════════════
 
 export function getInventorySheets(status?: string) { return request<InventorySheet[]>(`/warehouse/inventory${buildQuery({ status })}`); }
-export function createInventorySheet(data: { location_id?: number | null; notes?: string }) { return request<InventorySheet>('/warehouse/inventory', { method: 'POST', body: JSON.stringify(data) }); }
-export function getInventorySheet(id: number) { return request<{ items: InventoryItem[] } & InventorySheet>(`/warehouse/inventory/${id}`); }
+export function createInventorySheet(data: { location_id?: number | null; category_id?: number | null; notes?: string }) { return request<InventorySheet>('/warehouse/inventory', { method: 'POST', body: JSON.stringify(data) }); }
+export function getInventorySheet(id: number) { return request<{ items: InventoryItem[]; summary: InventorySummary } & InventorySheet>(`/warehouse/inventory/${id}`); }
+export function reconcileInventorySheet(id: number, items: ReconcileItemInput[] = []) {
+  return request<{ items: InventoryItem[]; summary: InventorySummary; processed: number; reconciled: boolean } & InventorySheet>(
+    `/warehouse/inventory/${id}/reconcile`,
+    { method: 'POST', body: JSON.stringify({ items }) },
+  );
+}
 export function updateSheetStatus(id: number, status: string) { return request<InventorySheet>(`/warehouse/inventory/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }); }
 export function updateInventoryItem(itemId: number, data: { actual_quantity: number | null; notes?: string }) { return request<InventoryItem>(`/warehouse/inventory/items/${itemId}`, { method: 'PATCH', body: JSON.stringify(data) }); }
 

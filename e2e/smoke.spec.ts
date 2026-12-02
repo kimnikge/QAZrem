@@ -137,3 +137,24 @@ test.describe('Склад: документы', () => {
     await expect(page.getByRole('link', { name: 'Остатки' })).toBeVisible();
   });
 });
+
+test.describe('Инвентаризация', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/');
+    await page.locator('input[type="text"]').first().fill(ADMIN_LOGIN);
+    await page.locator('input[type="password"]').fill(ADMIN_PASSWORD);
+    await page.getByRole('button', { name: /войти/i }).click();
+    await expect(page).toHaveURL(/\/$/, { timeout: 10000 });
+  });
+
+  test('создаёт ведомость и открывает сведение', async ({ page }) => {
+    await page.goto('/warehouse/inventory');
+    await expect(page.getByRole('heading', { name: 'Инвентаризация' })).toBeVisible({ timeout: 5000 });
+
+    await page.getByRole('button', { name: /Новая ведомость/ }).click();
+    await expect(page.getByRole('heading', { name: 'Новая ведомость' })).toBeVisible({ timeout: 3000 });
+
+    await page.getByRole('button', { name: 'Создать ведомость' }).click();
+    await expect(page.getByRole('button', { name: /Свести расхождения/ })).toBeVisible({ timeout: 10000 });
+  });
+});

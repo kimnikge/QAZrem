@@ -434,19 +434,27 @@ ROApp печатает три разные вещи:
 - [order-location-writeoff.test.ts](../../backend/tests/order-location-writeoff.test.ts) — 7 тестов: списание с выбранного склада, недостаточный остаток, создание заказа с запчастью, возврат на исходный склад, инварианты;
 - полный backend: **197/197**, Playwright: **10/10**, build/typecheck — успешно.
 
-### Этап 4 — Инвентаризация со сведением (1.5–2 недели)
+### Этап 4 — Инвентаризация со сведением (1.5–2 недели) — ✅ реализовано 03.12.2026
 
 **Миграции:**
-- `inventory_sheets.category_id`, `inventory_items.resolution_type`, `resolution_document_id`.
+- [1721080000000_inventory-reconciliation.sql](../../backend/migrations/1721080000000_inventory-reconciliation.sql) — `inventory_sheets.category_id`, `reconciled_at`;
+- `inventory_items.resolution_type`, `resolution_document_id`, `resolution_location_id`, `resolution_category_id`.
 
 **Backend:**
-- завершение;
+- ведомость фиксирует остатки **выбранного склада**, а не общий `parts.quantity`;
 - сведение: недостача → writeoff, излишек → receipt, перемещение, смена категории, неизвестные;
-- прогресс/итоги.
+- каждое сведение связано с документом склада;
+- итоги/прогресс (`items_count`, `counted`, `pending`, `discrepancies`, `surplus`, `shortage`, `net_discrepancy`);
+- идемпотентность: повторное сведение не создаёт новых движений.
 
-**Frontend:** итоги, расхождения, кнопки сведения, печать ведомости.
+**Frontend:**
+- выбор склада/категории при создании ведомости;
+- карточки итогов, ввод факта, выбор способа сведения, ссылки на документы;
+- печатная ведомость RU/KZ.
 
-**Тесты:** остаток = факт после сведения; связанные документы; идемпотентность.
+**Тесты:**
+- [inventory-reconciliation.test.ts](../../backend/tests/inventory-reconciliation.test.ts) — 8 тестов: недостача, излишек, перемещение, смена категории, неизвестное, идемпотентность, инварианты;
+- полный backend: **205/205**, Playwright: **11/11**, build/typecheck — успешно.
 
 ### Этап 5 — Опционально (позже)
 

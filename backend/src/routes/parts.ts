@@ -3,8 +3,12 @@ import { z } from 'zod';
 import type { PoolClient } from 'pg';
 import { pool } from '../db/pool.js';
 import { withTransaction } from '../db/withTransaction.js';
-import { depositBatchStock, transferBatchStock } from '../lib/part-batch-stock.js';
+import { depositBatchStock } from '../lib/part-batch-stock.js';
 import { withdrawFifo } from '../lib/fifo.js';
+import {
+  createStockDocument,
+  postStockDocument,
+} from '../services/warehouse/document.service.js';
 import { NotFoundError, BadRequestError } from '../lib/errors.js';
 import { requireAuth, requireRole, requirePermission } from '../middleware/auth.js';
 import { parsePagination } from '../middleware/pagination.js';
@@ -107,6 +111,17 @@ async function syncCategoryLinks(
   }
   // parts.category_id обновляет БД-триггер trg_pcl_sync_category
   // (основная категория всегда следует за part_category_links)
+}
+
+// Склад по умолчанию для legacy-эндпоинтов без location_id
+async function defaultStockLocationId(): Promise<number> {
+  const res = await pool.query(
+    'SELECT id FROM locations WHERE is_stock_location = TRUE ORDER BY id LIMIT 1'
+  );
+  if (res.rows.length === 0) {
+    throw new BadRequestError('Не найден склад (is_stock_location = TRUE)');
+  }
+  return res.rows[0].id;
 }
 
 // Схема перемещения между локациями
@@ -583,181 +598,107 @@ partsRouter.patch('/:id([0-9]+)', requireRole('admin'), async (req, res, next) =
   }
 });
 
-// POST /parts/movement — оприходование запчасти (с партией)
+// POST /parts/movement — legacy-обёртка над документом оприходования
 partsRouter.post('/movement', requirePermission('parts.receive'), async (req, res, next) => {
   try {
     const input = movementSchema.parse(req.body);
-
-    // ТЗ 7.1: поставщик обязателен при оприходовании (иначе партия не создаётся)
     if (!input.supplier_id) {
       throw new BadRequestError('Поставщик обязателен при оприходовании');
     }
 
-    const resultData = await withTransaction(async (dbClient) => {
-      // Проверяем, что запчасть существует
-      const part = await dbClient.query(
-        'SELECT id, name, purchase_price FROM parts WHERE id = $1 FOR UPDATE',
-        [input.part_id]
-      );
-      if (part.rows.length === 0) throw new NotFoundError('Запчасть');
+    const toLocationId = input.location_id ?? await defaultStockLocationId();
+    const created = await createStockDocument({
+      doc_type: 'receipt',
+      to_location_id: toLocationId,
+      supplier_id: input.supplier_id,
+      order_id: input.order_id ?? null,
+      comment: input.document ?? null,
+      items: [{
+        part_id: input.part_id,
+        quantity: input.quantity,
+        purchase_price: input.purchase_price ?? null,
+        batch_number: input.batch_number ?? null,
+      }],
+    }, req.user!.userId);
 
-      // Создаём или находим партию
-      const batchNumber = input.batch_number || `BATCH-${Date.now()}`;
-      const purchasePrice = input.purchase_price || part.rows[0].purchase_price;
+    const posted = await postStockDocument((created as any).id, req.user!.userId) as any;
+    const item = posted.items[0];
 
-      const batch = await dbClient.query(
-        `SELECT id FROM part_batches WHERE part_id = $1 AND batch_number = $2`,
-        [input.part_id, batchNumber]
-      );
-
-      let batchId: number;
-      if (batch.rows.length > 0) {
-        // Обновляем существующую партию
-        batchId = batch.rows[0].id;
-        await dbClient.query(
-          `UPDATE part_batches SET current_quantity = current_quantity + $1 WHERE id = $2`,
-          [input.quantity, batchId]
-        );
-      } else {
-        // Создаём новую партию
-        const newBatch = await dbClient.query(
-          `INSERT INTO part_batches (part_id, batch_number, supplier_id, purchase_price,
-              initial_quantity, current_quantity, received_at)
-           VALUES ($1, $2, $3, $4, $5, $5, CURRENT_DATE)
-           RETURNING id`,
-          [input.part_id, batchNumber, input.supplier_id || null, purchasePrice, input.quantity]
-        );
-        batchId = newBatch.rows[0].id;
-      }
-
-      // parts.quantity пересчитывается триггером из SUM(part_batches)
-
-      // Партия приходуется на выбранный склад (без локации → склад по умолчанию)
-      await depositBatchStock(dbClient, batchId, input.location_id || null, input.quantity);
-
-      // Запись в part_movements
-      await dbClient.query(
-        `INSERT INTO part_movements (part_id, type, quantity, order_id, document,
-            supplier_id, supplier_sku, batch_number, batch_id, location_id)
-         VALUES ($1, 'incoming', $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [input.part_id, input.quantity, input.order_id || null, input.document || null,
-         input.supplier_id || null, input.supplier_sku || null, batchNumber, batchId,
-         input.location_id || null]
-      );
-
-      return { part_name: part.rows[0].name, batchNumber, batchId };
-    });
-
-    // Уведомление: поступление партии (Блок 11 ТЗ)
-    await createNotification('incoming', `Поступление партии: ${resultData.part_name}`, {
+    await createNotification('incoming', `Поступление партии: ${item.part_name}`, {
       part_id: input.part_id,
-      part_name: resultData.part_name,
+      part_name: item.part_name,
       quantity: input.quantity,
-      batch_number: resultData.batchNumber,
+      batch_number: item.batch_number,
     });
 
     res.status(201).json({
-      message: `Запчасть "${resultData.part_name}" оприходована`,
+      message: `Запчасть "${item.part_name}" оприходована`,
       quantity: input.quantity,
-      batch_number: resultData.batchNumber,
-      batch_id: resultData.batchId
+      batch_number: item.batch_number,
+      batch_id: item.batch_id,
     });
   } catch (error) {
     next(error);
   }
 });
 
-// POST /parts/writeoff — списание запчасти (FIFO, без привязки к заказу)
+// POST /parts/writeoff — legacy-обёртка над документом списания
 partsRouter.post('/writeoff', requirePermission('parts.writeoff'), async (req, res, next) => {
   try {
     const input = movementSchema.parse(req.body);
+    const fromLocationId = input.location_id ?? await defaultStockLocationId();
 
-    const result = await withTransaction(async (dbClient) => {
-      const part = await dbClient.query(
-        'SELECT id, name, quantity FROM parts WHERE id = $1 FOR UPDATE',
-        [input.part_id]
-      );
-      if (part.rows.length === 0) throw new NotFoundError('Запчасть');
-      if (part.rows[0].quantity < input.quantity) {
-        throw new BadRequestError(`Недостаточно на складе. Доступно: ${part.rows[0].quantity}`);
-      }
+    const created = await createStockDocument({
+      doc_type: 'writeoff',
+      from_location_id: fromLocationId,
+      order_id: input.order_id ?? null,
+      reason: input.document ?? null,
+      comment: input.document ?? null,
+      items: [{ part_id: input.part_id, quantity: input.quantity }],
+    }, req.user!.userId);
 
-      // FIFO по выбранному складу (если location_id не задан — по всем)
-      const usedBatches = await withdrawFifo(
-        dbClient,
-        input.part_id,
-        input.quantity,
-        (missing) => `Недостаточно остатка на выбранном складе: не хватает ${missing}шт.`,
-        input.location_id ?? null,
-      );
+    const posted = await postStockDocument((created as any).id, req.user!.userId) as any;
+    const item = posted.items[0];
 
-      // Записи в part_movements (по одной на каждую использованную партию)
-      for (const ub of usedBatches) {
-        await dbClient.query(
-          `INSERT INTO part_movements (part_id, type, quantity, order_id, document,
-              batch_id, batch_number, location_id)
-           VALUES ($1, 'writeoff', $2, $3, $4, $5, $6, $7)`,
-          [input.part_id, ub.qty, input.order_id || null, input.document || null,
-           ub.batchId, ub.batchNumber, ub.locationId]
-        );
-      }
+    const movements = await pool.query(
+      `SELECT batch_number, quantity, location_id
+       FROM part_movements WHERE document_id = $1 AND type = 'writeoff'
+       ORDER BY id`,
+      [created.id],
+    );
+    const batchInfo = movements.rows
+      .map((m) => `партия ${m.batch_number}: ${m.quantity}шт`)
+      .join(', ');
 
-      return { part_name: part.rows[0].name, usedBatches };
-    });
-
-    // Уведомления об остатках после списания (Блок 11 ТЗ)
     await checkStockAlerts(input.part_id);
 
-    const batchInfo = result.usedBatches.map(b =>
-      `партия ${b.batchNumber}: ${b.qty}шт × ${b.price}₸`
-    ).join(', ');
-
     res.json({
-      message: `Списано: "${result.part_name}" ×${input.quantity}`,
-      batches: batchInfo
+      message: `Списано: "${item.part_name}" ×${input.quantity}`,
+      batches: batchInfo,
     });
   } catch (error) {
     next(error);
   }
 });
 
-// POST /parts/transfer — перемещение между локациями (Блок 6.1 ТЗ)
+// POST /parts/transfer — legacy-обёртка над документом перемещения
 partsRouter.post('/transfer', requireRole('admin'), async (req, res, next) => {
   try {
     const input = transferSchema.parse(req.body);
 
-    const partName = await withTransaction(async (dbClient) => {
-      const part = await dbClient.query(
-        'SELECT id, name FROM parts WHERE id = $1 FOR UPDATE',
-        [input.part_id]
-      );
-      if (part.rows.length === 0) throw new NotFoundError('Запчасть');
+    const created = await createStockDocument({
+      doc_type: 'transfer',
+      from_location_id: input.from_location_id,
+      to_location_id: input.to_location_id,
+      comment: input.document ?? null,
+      items: [{ part_id: input.part_id, quantity: input.quantity }],
+    }, req.user!.userId);
 
-      // Списываем с источника и зачисляем на назначение с сохранением партий
-      const used = await transferBatchStock(
-        dbClient,
-        input.part_id,
-        input.from_location_id,
-        input.to_location_id,
-        input.quantity,
-      );
-
-      // Запись движения по каждой использованной партии
-      for (const u of used) {
-        await dbClient.query(
-          `INSERT INTO part_movements (part_id, type, quantity, document,
-              batch_id, batch_number, from_location_id, to_location_id)
-           VALUES ($1, 'transfer', $2, $3, $4, $5, $6, $7)`,
-          [input.part_id, u.qty, input.document || null,
-           u.batchId, u.batchNumber, input.from_location_id, input.to_location_id]
-        );
-      }
-
-      return part.rows[0].name;
-    });
+    const posted = await postStockDocument((created as any).id, req.user!.userId) as any;
+    const item = posted.items[0];
 
     res.json({
-      message: `Перемещено "${partName}" ×${input.quantity}: локация #${input.from_location_id} → #${input.to_location_id}`,
+      message: `Перемещено "${item.part_name}" ×${input.quantity}: локация #${input.from_location_id} → #${input.to_location_id}`,
       quantity: input.quantity,
       from_location_id: input.from_location_id,
       to_location_id: input.to_location_id,

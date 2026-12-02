@@ -109,3 +109,31 @@ test.describe('Кассы (Finance → Кассы)', () => {
     await expect(page.locator('text=Расход из кассы')).toBeVisible({ timeout: 3000 });
   });
 });
+
+test.describe('Склад: документы', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/');
+    await page.locator('input[type="text"]').first().fill(ADMIN_LOGIN);
+    await page.locator('input[type="password"]').fill(ADMIN_PASSWORD);
+    await page.getByRole('button', { name: /войти/i }).click();
+    await expect(page).toHaveURL(/\/$/, { timeout: 10000 });
+  });
+
+  test('вкладки склада и черновик оприходования', async ({ page }) => {
+    await page.goto('/warehouse/stock');
+    await expect(page.getByRole('link', { name: 'Остатки' })).toBeVisible({ timeout: 5000 });
+    await expect(page.getByRole('link', { name: 'Оприходования' })).toBeVisible();
+
+    await page.getByRole('link', { name: 'Оприходования' }).click();
+    await expect(page.getByRole('heading', { name: 'Оприходование' })).toBeVisible({ timeout: 5000 });
+
+    await page.getByRole('button', { name: /Новый документ/ }).click();
+    await expect(page.locator('text=Новый документ: Оприходование')).toBeVisible({ timeout: 3000 });
+  });
+
+  test('/parts редиректит в новый склад', async ({ page }) => {
+    await page.goto('/parts');
+    await expect(page).toHaveURL(/\/warehouse\/stock$/, { timeout: 5000 });
+    await expect(page.getByRole('link', { name: 'Остатки' })).toBeVisible();
+  });
+});

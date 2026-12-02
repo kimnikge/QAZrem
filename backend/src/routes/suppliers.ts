@@ -4,7 +4,7 @@ import { pool } from '../db/pool.js';
 import { NotFoundError, BadRequestError } from '../lib/errors.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { buildPatchQuery } from '../lib/query-builder.js';
-import { withdrawBatchStockForBatch } from '../lib/part-batch-stock.js';
+import { createStockDocument, postStockDocument } from '../services/warehouse/document.service.js';
 import { createNotification, checkStockAlerts } from '../services/notifications.service.js';
 
 export const suppliersRouter = Router();
@@ -110,7 +110,6 @@ suppliersRouter.delete('/:id', requireRole('admin'), async (req, res, next) => {
 // POST /suppliers/:id/return — возврат партии поставщику
 // ============================================================
 suppliersRouter.post('/:id/return', requireRole('admin'), async (req, res, next) => {
-  const dbClient = await pool.connect();
   try {
     const supplierId = parseInt(req.params.id);
     const { batch_id, part_id, quantity, reason } = z.object({
@@ -120,42 +119,31 @@ suppliersRouter.post('/:id/return', requireRole('admin'), async (req, res, next)
       reason: z.string().optional(),
     }).parse(req.body);
 
-    await dbClient.query('BEGIN');
-
-    // Проверяем партию
-    const batch = await dbClient.query(
-      `SELECT id, part_id, batch_number, current_quantity, supplier_id
-       FROM part_batches WHERE id = $1 AND supplier_id = $2 FOR UPDATE`,
-      [batch_id, supplierId]
+    const batch = await pool.query(
+      'SELECT id, part_id, batch_number, supplier_id FROM part_batches WHERE id = $1 AND supplier_id = $2',
+      [batch_id, supplierId],
     );
     if (batch.rows.length === 0) throw new NotFoundError('Партия у этого поставщика');
     if (Number(batch.rows[0].part_id) !== part_id) {
       throw new BadRequestError('Партия принадлежит другой запчасти');
     }
 
-    if (batch.rows[0].current_quantity < quantity) {
-      throw new BadRequestError(
-        `Недостаточно в партии. Доступно: ${batch.rows[0].current_quantity}`
-      );
-    }
+    const loc = await pool.query(
+      'SELECT id FROM locations WHERE is_stock_location = TRUE ORDER BY id LIMIT 1',
+    );
+    if (loc.rows.length === 0) throw new BadRequestError('Не найден склад');
 
-    // Снимаем остаток партии с складов; триггеры обновят
-    // part_batches.current_quantity и parts.quantity.
-    const used = await withdrawBatchStockForBatch(dbClient, batch_id, part_id, quantity);
+    const created = await createStockDocument({
+      doc_type: 'supplier_return',
+      from_location_id: loc.rows[0].id,
+      supplier_id: supplierId,
+      reason: reason ?? null,
+      comment: reason ?? null,
+      items: [{ part_id, quantity, batch_id }],
+    }, req.user!.userId);
 
-    // Запись в part_movements по каждому складу
-    for (const u of used) {
-      await dbClient.query(
-        `INSERT INTO part_movements (part_id, type, quantity, batch_id, batch_number,
-            supplier_id, document, location_id)
-         VALUES ($1, 'return_supplier', $2, $3, $4, $5, $6, $7)`,
-        [part_id, u.qty, batch_id, batch.rows[0].batch_number, supplierId, reason || null, u.locationId]
-      );
-    }
+    await postStockDocument((created as any).id, req.user!.userId);
 
-    await dbClient.query('COMMIT');
-
-    // Уведомления: возврат поставщику + остатки (Блок 11 ТЗ)
     await createNotification('return_supplier', `Возврат поставщику: партия ${batch.rows[0].batch_number}`, {
       part_id, quantity, batch_id, supplier_id: supplierId,
     });
@@ -163,12 +151,9 @@ suppliersRouter.post('/:id/return', requireRole('admin'), async (req, res, next)
 
     res.json({
       message: `Возврат поставщику: партия ${batch.rows[0].batch_number}, ${quantity}шт`,
-      reason: reason || null
+      reason: reason || null,
     });
   } catch (error) {
-    await dbClient.query('ROLLBACK');
     next(error);
-  } finally {
-    dbClient.release();
   }
 });

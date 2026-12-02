@@ -37,6 +37,14 @@ export {
 } from './parts';
 
 export {
+  type StockDocumentType, type StockDocumentStatus, type StockDocument,
+  type StockDocumentItem, type StockDocumentEvent, type StockDocumentItemInput,
+  type CreateStockDocumentInput, type PartBatchStock,
+  DOC_TYPE_LABELS, getStockDocuments, getStockDocument, createStockDocument,
+  updateStockDocument, postStockDocument, cancelStockDocument, getPartBatches,
+} from './stockDocuments';
+
+export {
   type FinanceReport, type CreatePaymentInput,
   type MasterPayout, type MasterPayoutsResponse,
   getFinanceReport, getMasterPayouts,

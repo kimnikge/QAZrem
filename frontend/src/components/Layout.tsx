@@ -17,7 +17,7 @@ const navItems: NavItem[] = [
   { to: '/', icon: ClipboardList, label: 'Заказы' },
   // Мастер не создаёт заказы, только ведёт существующие
   { to: '/create-order', icon: Search, label: 'Новый заказ', roles: ['admin', 'reception'] },
-  { to: '/parts', icon: Package, label: 'Склад' },
+  { to: '/warehouse/stock', icon: Package, label: 'Склад' },
   { to: '/catalog', icon: Monitor, label: 'Каталог' },
   { to: '/clients', icon: Users, label: 'Контакты' },
   { to: '/services', icon: Wrench, label: 'Услуги' },

@@ -392,23 +392,26 @@ ROApp печатает три разные вещи:
 - [part-batch-stock.test.ts](../../backend/tests/part-batch-stock.test.ts) — 7 тестов: приход на два склада, FIFO по складу, запрет списания больше остатка, перенос, инварианты, история;
 - полный backend: **180/180**, Playwright: **8/8**, frontend build: успешно.
 
-### Этап 2 — Документы и движения (2–3 недели)
+### Этап 2 — Документы и движения (2–3 недели) — ✅ реализовано 02.12.2026
 
 **Миграции:**
-- `stock_documents`, `stock_document_items`, `stock_document_events`;
-- `part_movements.document_id`.
+- [1721060000000_stock-documents.sql](../../backend/migrations/1721060000000_stock-documents.sql) — `stock_documents`, `stock_document_items`, `stock_document_events`;
+- `part_movements.document_id`, `document_item_id`, тип `reversal`.
 
 **Backend:**
-- `document.service`: создание/проведение/отмена, нумерация, события;
-- receipt/writeoff/transfer/supplier-return;
-- обёртки над старыми API.
+- [document.service.ts](../../backend/src/services/warehouse/document.service.ts) — создание/проведение/отмена, нумерация, события, сторно;
+- [documents.ts](../../backend/src/routes/warehouse/documents.ts) — receipt/writeoff/transfer/supplier-return, карточка и список;
+- старые `/parts/movement`, `/parts/writeoff`, `/parts/transfer`, `/suppliers/:id/return` теперь создают и проводят документы;
+- [stock.ts](../../backend/src/routes/warehouse/stock.ts) — партии для возврата поставщику.
 
 **Frontend:**
-- `WarehouseLayout`, страницы документов, карточка, лента;
-- универсальные печатные формы (шаблоны — позже);
-- редирект `/parts`.
+- `WarehouseLayout`, список документов, карточка, лента событий;
+- универсальная печатная форма RU/KZ (шаблоны — позже);
+- `/parts` редиректит на `/warehouse/stock`; старые экраны работают через документы.
 
-**Тесты:** draft → posted → cancelled; запрет редактирования posted; отмена возвращает остаток.
+**Тесты:**
+- [stock-documents.test.ts](../../backend/tests/stock-documents.test.ts) — 10 тестов: draft → posted → cancelled, запрет редактирования posted, отмена возвращает остаток, перемещение, возврат поставщику, события, инварианты;
+- полный backend: **190/190**, Playwright: **10/10**, build/typecheck — успешно.
 
 ### Этап 3 — Заказ: списание с выбранного склада (0.5–1 неделя)
 

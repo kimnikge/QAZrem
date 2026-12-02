@@ -7,6 +7,8 @@ export const PERMISSIONS = [
   { code: 'parts.view_purchase_price', label: 'Видеть закупочные цены' },
   { code: 'parts.receive', label: 'Оприходование' },
   { code: 'parts.writeoff', label: 'Списание брака' },
+  { code: 'parts.transfer', label: 'Перемещение между складами' },
+  { code: 'parts.supplier_return', label: 'Возврат поставщику' },
   { code: 'inventory.manage', label: 'Инвентаризация' },
   { code: 'catalog.manage', label: 'Категории и атрибуты' },
 ] as const;

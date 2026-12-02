@@ -29,6 +29,7 @@ import { accountsRouter } from './routes/accounts.js';
 import { transfersRouter } from './routes/transfers.js';
 import { reportsRouter } from './routes/reports.js';
 import { warehouseStockRouter } from './routes/warehouse/stock.js';
+import { warehouseDocumentsRouter } from './routes/warehouse/documents.js';
 import { warehouseCategoriesRouter } from './routes/warehouse/categories.js';
 import { warehouseInventoryRouter } from './routes/warehouse/inventory.js';
 import { warehouseReportsRouter } from './routes/warehouse/reports.js';
@@ -62,7 +63,8 @@ app.use(express.json({ limit: '1mb' }));
 // Rate limiting на login (макс 10 попыток в минуту)
 const authLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 10,
+  // В dev/E2E лимит выше, в production — строгий
+  max: process.env.NODE_ENV === 'production' ? 10 : 100,
   message: { error: 'Слишком много попыток. Повторите через минуту' },
   standardHeaders: true,
   legacyHeaders: false
@@ -109,6 +111,7 @@ app.use('/print-templates', printTemplatesRouter);
 app.use('/users', usersRouter);
 app.use('/accounts', accountsRouter);
 app.use('/warehouse', warehouseStockRouter);
+app.use('/warehouse', warehouseDocumentsRouter);
 app.use('/warehouse/categories', warehouseCategoriesRouter);
 app.use('/warehouse/inventory', warehouseInventoryRouter);
 app.use('/warehouse/reports', warehouseReportsRouter);

@@ -73,9 +73,9 @@ afterAll(async () => {
 });
 
 describe('Гибкие права доступа (Блок 10)', () => {
-  it('каталог прав доступен админу (5 прав)', async () => {
+  it('каталог прав доступен админу (7 прав)', async () => {
     const res = await request(app).get('/permissions').set(auth(adminToken)).expect(200);
-    expect(res.body.permissions.length).toBe(5);
+    expect(res.body.permissions.length).toBe(7);
   });
 
   it('без права: оприходование запрещено мастеру', async () => {

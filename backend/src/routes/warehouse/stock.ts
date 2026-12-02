@@ -116,6 +116,40 @@ warehouseStockRouter.get('/stock', async (req, res, next) => {
 });
 
 // ============================================================
+// GET /warehouse/parts/:id/batches — партии с остатком
+// ============================================================
+warehouseStockRouter.get('/parts/:id/batches', async (req, res, next) => {
+  try {
+    const partId = z.coerce.number().int().positive().parse(req.params.id);
+    const query = z.object({
+      location_id: z.coerce.number().int().positive().optional(),
+    }).parse(req.query);
+
+    const params: unknown[] = [partId];
+    let where = 'pb.part_id = $1 AND s.quantity > 0';
+    if (query.location_id) {
+      params.push(query.location_id);
+      where += ` AND s.location_id = $${params.length}`;
+    }
+
+    const result = await pool.query(
+      `SELECT pb.id, pb.batch_number, pb.purchase_price, pb.received_at,
+              s.location_id, l.name AS location_name, s.quantity
+       FROM part_batch_stock s
+       JOIN part_batches pb ON pb.id = s.batch_id
+       JOIN locations l ON l.id = s.location_id
+       WHERE ${where}
+       ORDER BY pb.received_at ASC, pb.id ASC`,
+      params,
+    );
+
+    res.json(result.rows);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ============================================================
 // GET /warehouse/products/:id/history — история движения товара
 // ============================================================
 warehouseStockRouter.get('/products/:id/history', async (req, res, next) => {

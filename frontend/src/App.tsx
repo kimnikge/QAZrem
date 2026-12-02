@@ -18,6 +18,10 @@ import { WarehouseCategoriesPage } from './pages/WarehouseCategories';
 import { WarehouseInventoryPage } from './pages/WarehouseInventory';
 import { AdminPermissionsPage } from './pages/AdminPermissionsPage';
 import { NotificationsPage } from './pages/NotificationsPage';
+import { WarehouseLayout } from './pages/warehouse/WarehouseLayout';
+import { StockDocumentsPage } from './pages/warehouse/StockDocumentsPage';
+import { StockDocumentCardPage } from './pages/warehouse/StockDocumentCardPage';
+import { StockDocumentPrintPage } from './pages/warehouse/StockDocumentPrintPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, initialized } = useAuth();
@@ -58,12 +62,22 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={isAuthenticated ? <Navigate to="/" replace /> : <LoginPage />} />
+      <Route path="/warehouse/documents/:id/print" element={<ProtectedRoute><StockDocumentPrintPage /></ProtectedRoute>} />
       <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
         <Route path="/" element={<DashboardPage />} />
         <Route path="/create-order" element={<CreateOrderRoute><CreateOrderPage /></CreateOrderRoute>} />
         <Route path="/orders/:id" element={<OrderDetailPage />} />
         <Route path="/print-order/:id" element={<PrintOrderPage />} />
-        <Route path="/parts" element={<PartsPage />} />
+        <Route path="/parts" element={<Navigate to="/warehouse/stock" replace />} />
+        <Route path="/warehouse" element={<WarehouseLayout />}>
+          <Route index element={<Navigate to="stock" replace />} />
+          <Route path="stock" element={<PartsPage />} />
+          <Route path="receipts" element={<StockDocumentsPage type="receipt" />} />
+          <Route path="writeoffs" element={<StockDocumentsPage type="writeoff" />} />
+          <Route path="transfers" element={<StockDocumentsPage type="transfer" />} />
+          <Route path="supplier-returns" element={<StockDocumentsPage type="supplier_return" />} />
+          <Route path="documents/:id" element={<StockDocumentCardPage />} />
+        </Route>
         <Route path="/catalog" element={<CatalogPage />} />
         <Route path="/clients" element={<ClientsPage />} />
         <Route path="/services" element={<ServicesPage />} />

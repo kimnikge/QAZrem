@@ -23,6 +23,8 @@ import { StockDocumentsPage } from './pages/warehouse/StockDocumentsPage';
 import { StockDocumentCardPage } from './pages/warehouse/StockDocumentCardPage';
 import { StockDocumentPrintPage } from './pages/warehouse/StockDocumentPrintPage';
 import { WarehouseInventoryPrintPage } from './pages/warehouse/WarehouseInventoryPrintPage';
+import { WarehouseLabelsPage } from './pages/warehouse/WarehouseLabelsPage';
+import { WarehouseLabelPrintPage } from './pages/warehouse/WarehouseLabelPrintPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, initialized } = useAuth();
@@ -65,6 +67,7 @@ function AppRoutes() {
       <Route path="/login" element={isAuthenticated ? <Navigate to="/" replace /> : <LoginPage />} />
       <Route path="/warehouse/documents/:id/print" element={<ProtectedRoute><StockDocumentPrintPage /></ProtectedRoute>} />
       <Route path="/warehouse/inventory/:id/print" element={<AdminRoute><WarehouseInventoryPrintPage /></AdminRoute>} />
+      <Route path="/warehouse/labels/print/:partId" element={<ProtectedRoute><WarehouseLabelPrintPage /></ProtectedRoute>} />
       <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
         <Route path="/" element={<DashboardPage />} />
         <Route path="/create-order" element={<CreateOrderRoute><CreateOrderPage /></CreateOrderRoute>} />
@@ -79,6 +82,7 @@ function AppRoutes() {
           <Route path="transfers" element={<StockDocumentsPage type="transfer" />} />
           <Route path="supplier-returns" element={<StockDocumentsPage type="supplier_return" />} />
           <Route path="documents/:id" element={<StockDocumentCardPage />} />
+          <Route path="labels" element={<WarehouseLabelsPage />} />
         </Route>
         <Route path="/catalog" element={<CatalogPage />} />
         <Route path="/clients" element={<ClientsPage />} />

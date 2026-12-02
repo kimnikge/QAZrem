@@ -6,12 +6,15 @@ import {
   cancelStockDocument,
   getStockDocument,
   postStockDocument,
+  receiveStockDocument,
   type StockDocument,
 } from '../../api/stockDocuments';
 import { StockDocumentModal } from './StockDocumentModal';
 
 function statusLabel(status: string) {
-  return status === 'draft' ? 'Черновик' : status === 'posted' ? 'Проведён' : 'Отменён';
+  return status === 'draft' ? 'Черновик'
+    : status === 'in_transit' ? 'В пути'
+    : status === 'posted' ? 'Проведён' : 'Отменён';
 }
 
 const EVENT_LABELS: Record<string, string> = {
@@ -52,6 +55,14 @@ export function StockDocumentCardPage() {
     finally { setBusy(false); }
   }
 
+  async function handleReceive() {
+    if (!doc || !confirm('Принять перемещение на склад-получатель?')) return;
+    setBusy(true);
+    try { setDoc(await receiveStockDocument(doc.id)); }
+    catch (e: any) { alert(e?.message || 'Ошибка приёмки'); }
+    finally { setBusy(false); }
+  }
+
   async function handleCancel() {
     if (!doc || !confirm('Отменить документ? Для проведённого будут созданы обратные движения.')) return;
     setBusy(true);
@@ -75,6 +86,7 @@ export function StockDocumentCardPage() {
           <button className="btn-secondary" onClick={() => navigate(`/warehouse/documents/${doc.id}/print`)}><Printer size={15} /> Печать</button>
           {doc.status === 'draft' && <button className="btn-secondary" onClick={() => setShowEdit(true)}>Редактировать</button>}
           {doc.status === 'draft' && <button className="btn-primary" disabled={busy} onClick={handlePost}>Провести</button>}
+          {doc.status === 'in_transit' && <button className="btn-primary" disabled={busy} onClick={handleReceive}>Принять на склад</button>}
           {doc.status !== 'cancelled' && !doc.order_id && <button className="btn-secondary" disabled={busy} onClick={handleCancel} style={{ color: '#ef4444' }}>Отменить</button>}
           {doc.order_id && <span style={{ fontSize: 12, color: 'var(--text-muted)', alignSelf: 'center' }}>Отмена — возвратом из заказа</span>}
         </div>

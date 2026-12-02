@@ -13,6 +13,7 @@ import {
   getStockDocument,
   listStockDocuments,
   postStockDocument,
+  receiveStockDocument,
   updateDraftStockDocument,
   type StockDocumentType,
 } from '../../services/warehouse/document.service.js';
@@ -34,6 +35,7 @@ const itemSchema = z.object({
   batch_number: z.string().optional().nullable(),
   purchase_price: z.number().nonnegative().optional().nullable(),
   selling_price: z.number().nonnegative().optional().nullable(),
+  expiry_date: z.string().optional().nullable(),
   comment: z.string().optional().nullable(),
 });
 
@@ -44,6 +46,7 @@ const createSchema = z.object({
   order_id: z.number().int().positive().optional().nullable(),
   reason: z.string().optional().nullable(),
   comment: z.string().optional().nullable(),
+  is_multi_step: z.boolean().optional(),
   items: z.array(itemSchema).min(1),
 });
 
@@ -123,6 +126,15 @@ warehouseDocumentsRouter.post('/documents/:id/post', async (req, res, next) => {
     const id = z.coerce.number().int().positive().parse(req.params.id);
     await ensureDocumentPermission(req.user!.userId, req.user!.role, id);
     res.json(await postStockDocument(id, req.user!.userId));
+  } catch (error) { next(error); }
+});
+
+// POST /warehouse/documents/:id/receive — принять многоэтапное перемещение
+warehouseDocumentsRouter.post('/documents/:id/receive', async (req, res, next) => {
+  try {
+    const id = z.coerce.number().int().positive().parse(req.params.id);
+    await ensureDocumentPermission(req.user!.userId, req.user!.role, id);
+    res.json(await receiveStockDocument(id, req.user!.userId));
   } catch (error) { next(error); }
 });
 

@@ -20,6 +20,7 @@ type Row = {
   purchase_price: string;
   batch_number: string;
   batch_id: string;
+  expiry_date: string;
 };
 
 interface Props {
@@ -40,6 +41,7 @@ export function StockDocumentModal({ type, initial, onClose, onCreated }: Props)
   const [supplierId, setSupplierId] = useState<number>(initial?.supplier_id ?? 0);
   const [reason, setReason] = useState(initial?.reason ?? '');
   const [comment, setComment] = useState(initial?.comment ?? '');
+  const [isMultiStep, setIsMultiStep] = useState<boolean>(initial?.is_multi_step ?? false);
   const [rows, setRows] = useState<Row[]>(
     initial?.items && initial.items.length > 0
       ? initial.items.map((item) => ({
@@ -48,8 +50,9 @@ export function StockDocumentModal({ type, initial, onClose, onCreated }: Props)
           purchase_price: item.purchase_price ? String(Math.round(Number(item.purchase_price))) : '',
           batch_number: item.batch_number ?? '',
           batch_id: item.batch_id ? String(item.batch_id) : '',
+          expiry_date: item.expiry_date ?? '',
         }))
-      : [{ part_id: '', quantity: 1, purchase_price: '', batch_number: '', batch_id: '' }],
+      : [{ part_id: '', quantity: 1, purchase_price: '', batch_number: '', batch_id: '', expiry_date: '' }],
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -113,6 +116,7 @@ export function StockDocumentModal({ type, initial, onClose, onCreated }: Props)
         quantity: Math.round(Number(row.quantity)),
         purchase_price: row.purchase_price === '' ? null : Math.round(Number(row.purchase_price)),
         batch_number: type === 'receipt' ? (row.batch_number || null) : null,
+        expiry_date: type === 'receipt' ? (row.expiry_date || null) : null,
         batch_id: type === 'supplier_return' && row.batch_id ? Number(row.batch_id) : null,
       }));
 
@@ -141,6 +145,7 @@ export function StockDocumentModal({ type, initial, onClose, onCreated }: Props)
       from_location_id: needsFrom ? fromLocationId : null,
       to_location_id: needsTo ? toLocationId : null,
       supplier_id: needsSupplier ? supplierId : null,
+      is_multi_step: type === 'transfer' ? isMultiStep : false,
       reason: type === 'writeoff' ? (reason || null) : null,
       comment: comment || null,
       items,
@@ -207,6 +212,13 @@ export function StockDocumentModal({ type, initial, onClose, onCreated }: Props)
           </label>
         </div>
 
+        {type === 'transfer' && (
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, marginBottom: 12 }}>
+            <input type="checkbox" checked={isMultiStep} onChange={(e) => setIsMultiStep(e.target.checked)} />
+            Многоэтапное перемещение: сначала в «В пути», затем приёмка на склад
+          </label>
+        )}
+
         <table className="table" style={{ marginBottom: 12 }}>
           <thead>
             <tr>
@@ -214,6 +226,7 @@ export function StockDocumentModal({ type, initial, onClose, onCreated }: Props)
               <th style={{ width: 90 }}>Кол-во</th>
               {type === 'receipt' && <th style={{ width: 120 }}>Закуп. цена</th>}
               {type === 'receipt' && <th style={{ width: 150 }}>№ партии</th>}
+              {type === 'receipt' && <th style={{ width: 140 }}>Срок годности</th>}
               {type === 'supplier_return' && <th style={{ width: 220 }}>Партия</th>}
               <th style={{ width: 40 }}></th>
             </tr>
@@ -239,6 +252,9 @@ export function StockDocumentModal({ type, initial, onClose, onCreated }: Props)
                   {type === 'receipt' && (
                     <td><input value={row.batch_number} onChange={(e) => updateRow(index, { batch_number: e.target.value })} placeholder="авто" style={{ ...inputStyle, marginBottom: 0 }} /></td>
                   )}
+                  {type === 'receipt' && (
+                    <td><input type="date" value={row.expiry_date} onChange={(e) => updateRow(index, { expiry_date: e.target.value })} style={{ ...inputStyle, marginBottom: 0 }} /></td>
+                  )}
                   {type === 'supplier_return' && (
                     <td>
                       <select value={row.batch_id} onChange={(e) => updateRow(index, { batch_id: e.target.value })} style={{ ...selectStyle, marginBottom: 0 }}>
@@ -261,7 +277,7 @@ export function StockDocumentModal({ type, initial, onClose, onCreated }: Props)
         </table>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-          <button className="btn-secondary" onClick={() => setRows((prev) => [...prev, { part_id: '', quantity: 1, purchase_price: '', batch_number: '', batch_id: '' }])}>+ Строка</button>
+          <button className="btn-secondary" onClick={() => setRows((prev) => [...prev, { part_id: '', quantity: 1, purchase_price: '', batch_number: '', batch_id: '', expiry_date: '' }])}>+ Строка</button>
           <div style={{ display: 'flex', gap: 8 }}>
             <button className="btn-secondary" onClick={onClose}>Отмена</button>
             <button className="btn-primary" onClick={handleSave} disabled={saving}>{saving ? 'Сохранение...' : 'Создать черновик'}</button>

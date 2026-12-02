@@ -31,7 +31,7 @@ export {
 
 export {
   type Part, type PartMovement, type PartStockLocation, type CreatePartInput, type Tag,
-  getParts, getStock, getPartHistory, writeoffPart, getPartsSummary, getPartMovements,
+  getPart, getParts, getStock, getPartHistory, writeoffPart, getPartsSummary, getPartMovements,
   createPart, updatePart, receivePart, deletePart, correctPart, transferPart,
   getTags, createTag, deleteTag,
 } from './parts';
@@ -41,7 +41,7 @@ export {
   type StockDocumentItem, type StockDocumentEvent, type StockDocumentItemInput,
   type CreateStockDocumentInput, type PartBatchStock,
   DOC_TYPE_LABELS, getStockDocuments, getStockDocument, createStockDocument,
-  updateStockDocument, postStockDocument, cancelStockDocument, getPartBatches,
+  updateStockDocument, postStockDocument, receiveStockDocument, cancelStockDocument, getPartBatches,
 } from './stockDocuments';
 
 export {

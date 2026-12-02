@@ -51,6 +51,10 @@ export function getPartHistory(partId: number) {
   return request<{ part: Part; movements: PartMovement[] }>(`/warehouse/products/${partId}/history`);
 }
 
+export function getPart(id: number) {
+  return request<Part>(`/parts/${id}`);
+}
+
 export function getParts(params?: { low_stock?: boolean; category_id?: number; tag_id?: number; search?: string; inactive?: boolean }) {
   return request<Part[]>(`/parts${buildQuery({
     low_stock: params?.low_stock ? 'true' : undefined,

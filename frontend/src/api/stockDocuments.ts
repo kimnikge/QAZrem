@@ -1,7 +1,7 @@
 import { request, buildQuery } from './client';
 
 export type StockDocumentType = 'receipt' | 'writeoff' | 'transfer' | 'supplier_return';
-export type StockDocumentStatus = 'draft' | 'posted' | 'cancelled';
+export type StockDocumentStatus = 'draft' | 'in_transit' | 'posted' | 'cancelled';
 
 export type StockDocumentItem = {
   id: number;
@@ -14,6 +14,7 @@ export type StockDocumentItem = {
   quantity: number;
   purchase_price: string | null;
   selling_price: string | null;
+  expiry_date: string | null;
   comment: string | null;
 };
 
@@ -43,7 +44,10 @@ export type StockDocument = {
   created_by_name: string;
   created_at: string;
   posted_at: string | null;
+  shipped_at: string | null;
+  received_at: string | null;
   cancelled_at: string | null;
+  is_multi_step: boolean;
   items?: StockDocumentItem[];
   events?: StockDocumentEvent[];
   items_count?: number;
@@ -57,6 +61,7 @@ export type StockDocumentItemInput = {
   batch_number?: string | null;
   purchase_price?: number | null;
   selling_price?: number | null;
+  expiry_date?: string | null;
   comment?: string | null;
 };
 
@@ -67,6 +72,7 @@ export type CreateStockDocumentInput = {
   order_id?: number | null;
   reason?: string | null;
   comment?: string | null;
+  is_multi_step?: boolean;
   items: StockDocumentItemInput[];
 };
 
@@ -108,6 +114,10 @@ export function updateStockDocument(id: number, data: Partial<CreateStockDocumen
 
 export function postStockDocument(id: number) {
   return request<StockDocument>(`/warehouse/documents/${id}/post`, { method: 'POST' });
+}
+
+export function receiveStockDocument(id: number) {
+  return request<StockDocument>(`/warehouse/documents/${id}/receive`, { method: 'POST' });
 }
 
 export function cancelStockDocument(id: number) {

@@ -73,7 +73,7 @@ export async function withdrawBatchStockFifo(
      FROM part_batch_stock pbs
      JOIN part_batches pb ON pb.id = pbs.batch_id
      WHERE ${where}
-     ORDER BY pb.received_at ASC, pb.id ASC, pbs.location_id ASC
+     ORDER BY pb.expiry_date ASC NULLS LAST, pb.received_at ASC, pb.id ASC, pbs.location_id ASC
      FOR UPDATE OF pbs`,
     params,
   );

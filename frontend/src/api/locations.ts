@@ -1,6 +1,6 @@
 import { request } from './client';
 
-export type Location = { id: number; name: string; address: string | null; is_stock_location: boolean; created_at: string };
+export type Location = { id: number; name: string; address: string | null; is_stock_location: boolean; is_transit: boolean; created_at: string };
 
 export function getLocations() {
   return request<Location[]>('/locations');

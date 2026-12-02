@@ -6,6 +6,7 @@ const tabs = [
   { to: '/warehouse/writeoffs', label: 'Списания' },
   { to: '/warehouse/transfers', label: 'Перемещения' },
   { to: '/warehouse/supplier-returns', label: 'Возвраты поставщику' },
+  { to: '/warehouse/labels', label: 'Этикетки' },
 ];
 
 export function WarehouseLayout() {

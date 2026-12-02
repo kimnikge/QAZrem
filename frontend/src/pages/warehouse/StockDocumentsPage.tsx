@@ -6,6 +6,7 @@ import {
   cancelStockDocument,
   getStockDocuments,
   postStockDocument,
+  receiveStockDocument,
   type StockDocument,
   type StockDocumentType,
 } from '../../api/stockDocuments';
@@ -22,6 +23,7 @@ const PERMISSION: Record<StockDocumentType, string> = {
 function statusBadge(status: string) {
   const map: Record<string, { label: string; color: string }> = {
     draft: { label: 'Черновик', color: '#6b7280' },
+    in_transit: { label: 'В пути', color: '#f59e0b' },
     posted: { label: 'Проведён', color: '#10b981' },
     cancelled: { label: 'Отменён', color: '#ef4444' },
   };
@@ -55,6 +57,14 @@ export function StockDocumentsPage({ type }: { type: StockDocumentType }) {
     setBusyId(id);
     try { await postStockDocument(id); await load(); }
     catch (e: any) { alert(e?.message || 'Ошибка проведения'); }
+    finally { setBusyId(null); }
+  }
+
+  async function handleReceive(id: number) {
+    if (!confirm('Принять перемещение на склад-получатель?')) return;
+    setBusyId(id);
+    try { await receiveStockDocument(id); await load(); }
+    catch (e: any) { alert(e?.message || 'Ошибка приёмки'); }
     finally { setBusyId(null); }
   }
 
@@ -121,6 +131,9 @@ export function StockDocumentsPage({ type }: { type: StockDocumentType }) {
                       <button className="btn-icon" title="Печать" onClick={() => navigate(`/warehouse/documents/${doc.id}/print`)}><Printer size={15} /></button>
                       {doc.status === 'draft' && (
                         <button className="btn-icon" title="Провести" disabled={busyId === doc.id} onClick={() => handlePost(doc.id)} style={{ color: '#10b981' }}>✓</button>
+                      )}
+                      {doc.status === 'in_transit' && (
+                        <button className="btn-icon" title="Принять" disabled={busyId === doc.id} onClick={() => handleReceive(doc.id)} style={{ color: '#10b981' }}>⇥</button>
                       )}
                       {doc.status !== 'cancelled' && !doc.order_id && (
                         <button className="btn-icon" title="Отменить" disabled={busyId === doc.id} onClick={() => handleCancel(doc.id)} style={{ color: '#ef4444' }}>×</button>

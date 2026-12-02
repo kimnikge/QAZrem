@@ -28,6 +28,7 @@ export interface StockDocumentItemInput {
   batch_number?: string | null;
   purchase_price?: number | null;
   selling_price?: number | null;
+  expiry_date?: string | null;
   comment?: string | null;
 }
 
@@ -39,6 +40,7 @@ export interface CreateStockDocumentInput {
   order_id?: number | null;
   reason?: string | null;
   comment?: string | null;
+  is_multi_step?: boolean;
   items: StockDocumentItemInput[];
 }
 
@@ -181,8 +183,8 @@ export async function createStockDocument(
     const doc = await client.query(
       `INSERT INTO stock_documents
         (doc_type, number, status, from_location_id, to_location_id,
-         supplier_id, order_id, reason, comment, created_by)
-       VALUES ($1, $2, 'draft', $3, $4, $5, $6, $7, $8, $9)
+         supplier_id, order_id, reason, comment, created_by, is_multi_step)
+       VALUES ($1, $2, 'draft', $3, $4, $5, $6, $7, $8, $9, $10)
        RETURNING id`,
       [
         input.doc_type,
@@ -194,6 +196,7 @@ export async function createStockDocument(
         input.reason ?? null,
         input.comment ?? null,
         userId,
+        input.is_multi_step === true,
       ],
     );
     const documentId = doc.rows[0].id;
@@ -202,8 +205,8 @@ export async function createStockDocument(
       await client.query(
         `INSERT INTO stock_document_items
           (document_id, part_id, batch_id, batch_number, quantity,
-           purchase_price, selling_price, comment)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+           purchase_price, selling_price, expiry_date, comment)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
         [
           documentId,
           item.part_id,
@@ -212,6 +215,7 @@ export async function createStockDocument(
           item.quantity,
           item.purchase_price ?? null,
           item.selling_price ?? null,
+          item.expiry_date ?? null,
           item.comment ?? null,
         ],
       );
@@ -261,8 +265,8 @@ export async function updateDraftStockDocument(
         await client.query(
           `INSERT INTO stock_document_items
             (document_id, part_id, batch_id, batch_number, quantity,
-             purchase_price, selling_price, comment)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+             purchase_price, selling_price, expiry_date, comment)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
           [
             id,
             item.part_id,
@@ -271,6 +275,7 @@ export async function updateDraftStockDocument(
             item.quantity,
             item.purchase_price ?? null,
             item.selling_price ?? null,
+            item.expiry_date ?? null,
             item.comment ?? null,
           ],
         );
@@ -300,12 +305,13 @@ async function postReceipt(client: PoolClient, doc: any, items: any[]): Promise<
     const batch = await client.query(
       `INSERT INTO part_batches
         (part_id, batch_number, supplier_id, purchase_price,
-         initial_quantity, current_quantity, received_at)
-       VALUES ($1, $2, $3, $4, $5, $5, CURRENT_DATE)
+         initial_quantity, current_quantity, received_at, expiry_date)
+       VALUES ($1, $2, $3, $4, $5, $5, CURRENT_DATE, $6)
        ON CONFLICT (part_id, batch_number)
-       DO UPDATE SET current_quantity = part_batches.current_quantity + EXCLUDED.current_quantity
+       DO UPDATE SET current_quantity = part_batches.current_quantity + EXCLUDED.current_quantity,
+                     expiry_date = COALESCE(EXCLUDED.expiry_date, part_batches.expiry_date)
        RETURNING id`,
-      [item.part_id, batchNumber, doc.supplier_id, purchasePrice, item.quantity],
+      [item.part_id, batchNumber, doc.supplier_id, purchasePrice, item.quantity, item.expiry_date ?? null],
     );
     const batchId = batch.rows[0].id;
 
@@ -356,11 +362,24 @@ async function postWriteoff(client: PoolClient, doc: any, items: any[]): Promise
   }
 }
 
-async function postTransfer(client: PoolClient, doc: any, items: any[]): Promise<void> {
-  if (!doc.from_location_id || !doc.to_location_id) {
+async function getTransitLocationId(client: PoolClient): Promise<number> {
+  const res = await client.query(
+    'SELECT id FROM locations WHERE is_transit = TRUE ORDER BY id LIMIT 1',
+  );
+  if (res.rows.length === 0) throw new BadRequestError('Не найден виртуальный склад «В пути»');
+  return res.rows[0].id;
+}
+
+async function postTransfer(
+  client: PoolClient,
+  doc: any,
+  items: any[],
+  destinationId: number,
+): Promise<void> {
+  if (!doc.from_location_id || !destinationId) {
     throw new BadRequestError('Не указаны склады отправления/назначения');
   }
-  if (doc.from_location_id === doc.to_location_id) {
+  if (doc.from_location_id === destinationId) {
     throw new BadRequestError('Склады отправления и назначения совпадают');
   }
 
@@ -369,7 +388,7 @@ async function postTransfer(client: PoolClient, doc: any, items: any[]): Promise
       client,
       item.part_id,
       doc.from_location_id,
-      doc.to_location_id,
+      destinationId,
       item.quantity,
     );
     for (const u of used) {
@@ -379,7 +398,7 @@ async function postTransfer(client: PoolClient, doc: any, items: any[]): Promise
            from_location_id, to_location_id, document_id, document_item_id)
          VALUES ($1, 'transfer', $2, $3, $4, $5, $6, $7, $8, $9)`,
         [item.part_id, u.qty, doc.number, u.batchId, u.batchNumber,
-         doc.from_location_id, doc.to_location_id, doc.id, item.id],
+         doc.from_location_id, destinationId, doc.id, item.id],
       );
     }
   }
@@ -429,6 +448,8 @@ export async function postStockDocument(
     const items = itemsResult.rows;
     if (items.length === 0) throw new BadRequestError('Документ не содержит строк');
 
+    let transferToTransit = false;
+
     switch (doc.doc_type) {
       case 'receipt':
         await postReceipt(client, doc, items);
@@ -437,7 +458,13 @@ export async function postStockDocument(
         await postWriteoff(client, doc, items);
         break;
       case 'transfer':
-        await postTransfer(client, doc, items);
+        if (doc.is_multi_step) {
+          const transitId = await getTransitLocationId(client);
+          await postTransfer(client, doc, items, transitId);
+          transferToTransit = true;
+        } else {
+          await postTransfer(client, doc, items, doc.to_location_id);
+        }
         break;
       case 'supplier_return':
         await postSupplierReturn(client, doc, items);
@@ -446,13 +473,84 @@ export async function postStockDocument(
         throw new BadRequestError('Неизвестный тип документа');
     }
 
+    if (transferToTransit) {
+      await client.query(
+        `UPDATE stock_documents
+         SET status = 'in_transit', posted_at = NOW(), shipped_at = NOW()
+         WHERE id = $1`,
+        [id],
+      );
+      await addEvent(client, id, userId, 'shipped');
+    } else {
+      await client.query(
+        `UPDATE stock_documents
+         SET status = 'posted', posted_at = NOW()
+         WHERE id = $1`,
+        [id],
+      );
+      await addEvent(client, id, userId, 'posted');
+    }
+    return getDocumentWithClient(client, id);
+  });
+}
+
+export async function receiveStockDocument(
+  id: number,
+  userId: number,
+): Promise<Record<string, unknown>> {
+  return withTransaction(async (client) => {
+    const docResult = await client.query(
+      'SELECT * FROM stock_documents WHERE id = $1 FOR UPDATE',
+      [id],
+    );
+    if (docResult.rows.length === 0) throw new NotFoundError('Документ склада');
+    const doc = docResult.rows[0];
+    if (doc.doc_type !== 'transfer' || !doc.is_multi_step) {
+      throw new BadRequestError('Принять можно только многоэтапное перемещение');
+    }
+    if (doc.status !== 'in_transit') {
+      throw new BadRequestError('Перемещение не находится в пути');
+    }
+    if (!doc.to_location_id) throw new BadRequestError('Не указан склад-получатель');
+
+    const transitId = await getTransitLocationId(client);
+    const movements = await client.query(
+      `SELECT * FROM part_movements
+       WHERE document_id = $1 AND type = 'transfer' AND to_location_id = $2
+       ORDER BY id`,
+      [id, transitId],
+    );
+    if (movements.rows.length === 0) {
+      throw new BadRequestError('В пути нет движений для принятия');
+    }
+
+    for (const m of movements.rows) {
+      const used = await transferBatchStock(
+        client,
+        m.part_id,
+        transitId,
+        doc.to_location_id,
+        Number(m.quantity),
+      );
+      for (const u of used) {
+        await client.query(
+          `INSERT INTO part_movements
+            (part_id, type, quantity, document, batch_id, batch_number,
+             from_location_id, to_location_id, document_id, document_item_id)
+           VALUES ($1, 'transfer', $2, $3, $4, $5, $6, $7, $8, $9)`,
+          [m.part_id, u.qty, doc.number, u.batchId, u.batchNumber,
+           transitId, doc.to_location_id, doc.id, m.document_item_id],
+        );
+      }
+    }
+
     await client.query(
       `UPDATE stock_documents
-       SET status = 'posted', posted_at = NOW()
+       SET status = 'posted', received_at = NOW()
        WHERE id = $1`,
       [id],
     );
-    await addEvent(client, id, userId, 'posted');
+    await addEvent(client, id, userId, 'received');
     return getDocumentWithClient(client, id);
   });
 }
@@ -461,7 +559,7 @@ async function reverseMovements(client: PoolClient, doc: any, userId: number): P
   const movements = await client.query(
     `SELECT * FROM part_movements
      WHERE document_id = $1 AND type <> 'reversal'
-     ORDER BY id`,
+     ORDER BY id DESC`,
     [doc.id],
   );
 

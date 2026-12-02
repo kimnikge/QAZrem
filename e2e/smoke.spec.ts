@@ -157,4 +157,14 @@ test.describe('Инвентаризация', () => {
     await page.getByRole('button', { name: 'Создать ведомость' }).click();
     await expect(page.getByRole('button', { name: /Свести расхождения/ })).toBeVisible({ timeout: 10000 });
   });
+
+  test('этикетки: штрихкод и печать', async ({ page }) => {
+    await page.goto('/warehouse/labels');
+    await expect(page.getByRole('heading', { name: 'Этикетки и штрихкоды' })).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('svg').first()).toBeVisible({ timeout: 5000 });
+
+    await page.getByRole('button', { name: /Печать/ }).click();
+    await expect(page).toHaveURL(/\/warehouse\/labels\/print\//, { timeout: 5000 });
+    await expect(page.locator('svg').first()).toBeVisible({ timeout: 5000 });
+  });
 });

@@ -499,6 +499,8 @@ CREATE TABLE company_accounts (
 
 ## 🏭 4. Склады
 
+> ⚠️ Раздел устарел: в QAZRem уже появились резервы, перемещения, инвентаризация и партии. Актуальное исследование склада ROApp и план приближения: [docs/roapp/README.md](../roapp/README.md), [warehouse-analysis.md](../roapp/warehouse-analysis.md).
+
 ### Текущая реализация QAZRem
 
 **БД:** `parts (id, name, sku, compatible_models, purchase_price, selling_price, quantity, min_quantity)`, `part_movements (type, quantity, document, order_id)`

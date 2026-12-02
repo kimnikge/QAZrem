@@ -13,7 +13,7 @@ import {
   assignPartToOrder,
   recalcOrderCost,
 } from '../services/order.service.js';
-import { depositPartLocation } from '../lib/part-locations.js';
+import { depositBatchStock, createReturnBatch } from '../lib/part-batch-stock.js';
 import { hasPermission } from '../lib/permissions.js';
 import { STATUS_TRANSITIONS } from '../types/domain.js';
 import { createNotification, checkStockAlerts } from '../services/notifications.service.js';
@@ -655,28 +655,29 @@ ordersRouter.delete('/:id([0-9]+)/parts/:opId([0-9]+)', requireRole('admin'), as
       }
 
       const row = await dbClient.query(
-        `SELECT op.id, op.part_id, op.quantity_used, op.batch_id, p.name
+        `SELECT op.id, op.part_id, op.quantity_used, op.batch_id, op.purchase_price_at_moment, p.name
          FROM order_parts op JOIN parts p ON p.id = op.part_id
          WHERE op.id = $1 AND op.order_id = $2`,
         [opId, orderId]
       );
       if (row.rows.length === 0) throw new NotFoundError('Запчасть в заказе');
 
-      const { part_id, quantity_used, batch_id, name } = row.rows[0];
+      const { part_id, quantity_used, batch_id, purchase_price_at_moment, name } = row.rows[0];
 
-      // Возвращаем остаток в ту же партию
-      if (batch_id) {
-        await dbClient.query(
-          'UPDATE part_batches SET current_quantity = current_quantity + $1 WHERE id = $2',
-          [quantity_used, batch_id]
-        );
+      // Возвращаем на склад: в ту же партию или создаём служебную
+      let returnBatchId = batch_id as number | null;
+      if (returnBatchId) {
+        await depositBatchStock(dbClient, returnBatchId, null, quantity_used);
       } else {
-        // Легаси-запись без партии: триггер не сработает — правим остаток вручную
-        await dbClient.query('UPDATE parts SET quantity = quantity + $1 WHERE id = $2', [quantity_used, part_id]);
+        const created = await createReturnBatch(
+          dbClient,
+          part_id,
+          quantity_used,
+          Number(purchase_price_at_moment || 0),
+          null,
+        );
+        returnBatchId = created.batchId;
       }
-
-      // Возвращаем остаток на локацию «Общий склад»
-      await depositPartLocation(dbClient, part_id, null, quantity_used);
 
       // Удаляем из order_parts
       await dbClient.query('DELETE FROM order_parts WHERE id = $1', [opId]);
@@ -685,7 +686,7 @@ ordersRouter.delete('/:id([0-9]+)/parts/:opId([0-9]+)', requireRole('admin'), as
       await dbClient.query(
         `INSERT INTO part_movements (part_id, type, quantity, order_id, batch_id)
          VALUES ($1, 'return_order', $2, $3, $4)`,
-        [part_id, quantity_used, orderId, batch_id]
+        [part_id, quantity_used, orderId, returnBatchId]
       );
 
       // Пересчитать стоимость заказа

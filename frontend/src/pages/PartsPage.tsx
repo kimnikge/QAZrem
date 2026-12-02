@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Package, Plus, Save, ArrowDownToLine, Truck, UserPlus, Search as SearchIcon, Edit3, Trash2 } from 'lucide-react';
-import { getParts, createPart, updatePart, receivePart, writeoffPart, deletePart, correctPart, transferPart, getTags, type Part, type Tag } from '../api';
+import { Package, Plus, Save, ArrowDownToLine, Truck, UserPlus, Search as SearchIcon, Edit3, Trash2, History as HistoryIcon } from 'lucide-react';
+import { getStock, getPartHistory, createPart, updatePart, receivePart, writeoffPart, deletePart, correctPart, transferPart, getTags, type Part, type PartMovement, type Tag } from '../api';
 import { getSuppliers, createSupplier, updateSupplier, deleteSupplier, type Supplier } from '../api/suppliers';
 import { getLocations, type Location } from '../api/locations';
 import { getCategories, type Category } from '../api/warehouse';
@@ -8,6 +8,16 @@ import { useAuth } from '../context/AuthContext';
 import { usePermission } from '../hooks/usePermission';
 import { CrudModal } from '../components/CrudModal';
 import { TagSelect } from '../components/TagSelect';
+
+const MOVEMENT_LABELS: Record<string, string> = {
+  incoming: 'Оприходование',
+  outgoing: 'Списание в заказ',
+  writeoff: 'Списание',
+  return_order: 'Возврат с заказа',
+  return_supplier: 'Возврат поставщику',
+  correction: 'Корректировка',
+  transfer: 'Перемещение',
+};
 
 function CategoryCheckboxes({ categories, selected, onChange }: {
   categories: Category[];
@@ -48,6 +58,7 @@ export function PartsPage() {
   const [search, setSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState<number>(0);
   const [filterTag, setFilterTag] = useState<number>(0);
+  const [filterLocation, setFilterLocation] = useState<number>(0);
   const [categories, setCategories] = useState<Category[]>([]);
   const [allTags, setAllTags] = useState<Tag[]>([]);
 
@@ -92,6 +103,13 @@ export function PartsPage() {
   const [transferring, setTransferring] = useState(false);
   const [receiveSupplierSku, setReceiveSupplierSku] = useState('');
   const [receiveBatchNumber, setReceiveBatchNumber] = useState('');
+  const [receiveLocationId, setReceiveLocationId] = useState<number>(0);
+  const [writeoffLocationId, setWriteoffLocationId] = useState<number>(0);
+
+  // История товара
+  const [historyPart, setHistoryPart] = useState<Part | null>(null);
+  const [historyMovements, setHistoryMovements] = useState<PartMovement[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [editSupplierId, setEditSupplierId] = useState<number | null>(null);
   const [editSupplierName, setEditSupplierName] = useState('');
   const [editSupplierPhone, setEditSupplierPhone] = useState('');
@@ -104,10 +122,11 @@ export function PartsPage() {
 
   async function load() {
     try {
-      const data = await getParts({
+      const data = await getStock({
         search: search || undefined,
         category_id: filterCategory || undefined,
         tag_id: filterTag || undefined,
+        location_id: filterLocation || undefined,
       });
       setParts(data);
     } catch (e) { console.error(e); }
@@ -118,11 +137,20 @@ export function PartsPage() {
     load();
     getSuppliers().then(setSuppliers).catch(() => {});
     getCategories().then(setCategories).catch(() => {});
-    getLocations().then(setLocations).catch(() => {});
+    getLocations()
+      .then((rows) => {
+        const stockRows = rows.filter((row) => row.is_stock_location !== false);
+        setLocations(stockRows);
+        if (stockRows.length > 0) {
+          setReceiveLocationId((current) => current || stockRows[0].id);
+          setWriteoffLocationId((current) => current || stockRows[0].id);
+        }
+      })
+      .catch(() => {});
     getTags().then(setAllTags).catch(() => {});
   }, []);
 
-  useEffect(() => { load(); }, [search, filterCategory, filterTag]);
+  useEffect(() => { load(); }, [search, filterCategory, filterTag, filterLocation]);
 
   async function handleCreate() {
     if (!newName) return;
@@ -209,15 +237,15 @@ export function PartsPage() {
         receiveDoc || undefined,
         receiveSupplierId || undefined,
         receiveSupplierSku || undefined,
-        receiveBatchNumber || undefined
+        receiveBatchNumber || undefined,
+        receiveLocationId || undefined
       );
       setReceiveQty(0);
       setReceiveDoc('');
       setReceiveSupplierId(0);
       setReceiveSupplierSku('');
       setReceiveBatchNumber('');
-      const data = await getParts();
-      setParts(data);
+      await load();
     } catch (e) {
       console.error(e);
     } finally {
@@ -229,12 +257,30 @@ export function PartsPage() {
     if (!editPart || !writeoffQty) return;
     setReceiving(true);
     try {
-      await writeoffPart({ part_id: editPart.id, quantity: Math.round(Number(writeoffQty)), document: writeoffDoc || undefined });
+      await writeoffPart({
+        part_id: editPart.id,
+        quantity: Math.round(Number(writeoffQty)),
+        document: writeoffDoc || undefined,
+        location_id: writeoffLocationId || undefined,
+      });
       setWriteoffQty(0); setWriteoffDoc('');
-      const data = await getParts();
-      setParts(data);
+      await load();
     } catch (e) { console.error(e); }
     finally { setReceiving(false); }
+  }
+
+  async function openHistory(part: Part) {
+    setHistoryPart(part);
+    setHistoryLoading(true);
+    setHistoryMovements([]);
+    try {
+      const data = await getPartHistory(part.id);
+      setHistoryMovements(data.movements);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setHistoryLoading(false);
+    }
   }
 
   async function handleCorrect() {
@@ -326,6 +372,11 @@ export function PartsPage() {
           <option value="">Все теги</option>
           {allTags.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
+        <select value={filterLocation || ''} onChange={e => setFilterLocation(Number(e.target.value) || 0)}
+          style={{ padding: '8px 12px', border: '1px solid var(--border)', borderRadius: 6, fontSize: 14, background: '#fff' }}>
+          <option value="">Все склады</option>
+          {locations.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+        </select>
       </div>
 
       {loading ? <div className="loading">Загрузка...</div> : (
@@ -339,7 +390,9 @@ export function PartsPage() {
               {canViewPurchasePrice && <th>Цена закуп</th>}
               <th>Цена продажи</th>
               <th>Остаток</th>
+              <th>Доступно</th>
               <th>Мин.</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
@@ -363,7 +416,19 @@ export function PartsPage() {
                 {canViewPurchasePrice && <td>{Math.round(Number(p.purchase_price))} ₸</td>}
                 <td>{Math.round(Number(p.selling_price))} ₸</td>
                 <td><strong>{p.quantity}</strong></td>
+                <td style={{ fontWeight: 600, color: '#1a73e8' }}>
+                  {filterLocation ? (p.stock_quantity ?? 0) : p.quantity}
+                </td>
                 <td>{p.min_quantity}</td>
+                <td>
+                  <button
+                    title="История движения"
+                    onClick={(e) => { e.stopPropagation(); openHistory(p); }}
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#5f6368', padding: 2 }}
+                  >
+                    <HistoryIcon size={15} />
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -615,6 +680,15 @@ export function PartsPage() {
               </div>
             )}
 
+            {/* Склад оприходования */}
+            <div style={{ marginBottom: 8 }}>
+              <label style={{ fontSize: 13, color: '#5f6368', display: 'block', marginBottom: 4 }}>Склад</label>
+              <select value={receiveLocationId || ''} onChange={e => setReceiveLocationId(Number(e.target.value) || 0)}
+                style={{ width: '100%', padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 6, fontSize: 14, background: 'var(--card-bg)' }}>
+                {locations.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select>
+            </div>
+
             {/* Артикул поставщика + Номер партии */}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
               <div>
@@ -661,12 +735,63 @@ export function PartsPage() {
                     <input value={writeoffDoc} onChange={e => setWriteoffDoc(e.target.value)} placeholder="Брак, утеря..."
                       style={{ width: 160, padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 6, fontSize: 14 }} />
                   </div>
+                  <div>
+                    <label style={{ fontSize: 13, color: '#5f6368', display: 'block', marginBottom: 4 }}>Склад</label>
+                    <select value={writeoffLocationId || ''} onChange={e => setWriteoffLocationId(Number(e.target.value) || 0)}
+                      style={{ padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 6, fontSize: 14, background: 'var(--card-bg)' }}>
+                      {locations.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+                    </select>
+                  </div>
                   <button onClick={handleWriteoff} disabled={receiving || !writeoffQty}
                     style={{ padding: '8px 14px', fontSize: 13, background: '#ef4444', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer' }}>
                     {receiving ? '...' : 'Списать'}
                   </button>
                 </div>
               </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {historyPart && (
+        <div style={{
+          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100
+        }} onClick={() => setHistoryPart(null)}>
+          <div style={{
+            background: 'var(--card-bg)', borderRadius: 12, padding: 24,
+            maxWidth: 760, width: '92%', maxHeight: '86vh', overflow: 'auto',
+            boxShadow: '0 8px 32px rgba(0,0,0,0.2)'
+          }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <h3 style={{ margin: 0 }}>История: {historyPart.name}</h3>
+              <button onClick={() => setHistoryPart(null)} style={{ background: 'none', border: 'none', fontSize: 24, cursor: 'pointer', color: '#5f6368' }}>×</button>
+            </div>
+
+            {historyLoading ? <div className="loading">Загрузка...</div> : historyMovements.length === 0 ? (
+              <p style={{ fontSize: 13, color: '#5f6368' }}>Движений пока нет.</p>
+            ) : (
+              <table className="table" style={{ fontSize: 12 }}>
+                <thead>
+                  <tr><th>Дата</th><th>Операция</th><th>Кол-во</th><th>Партия</th><th>Склад</th><th>Документ</th></tr>
+                </thead>
+                <tbody>
+                  {historyMovements.map(m => (
+                    <tr key={m.id}>
+                      <td>{new Date(m.created_at).toLocaleString('ru-RU')}</td>
+                      <td>{MOVEMENT_LABELS[m.type] || m.type}</td>
+                      <td>{m.quantity}</td>
+                      <td>{m.batch_number || '—'}</td>
+                      <td>
+                        {m.type === 'transfer'
+                          ? `${m.from_location_name || '#' + m.from_location_id} → ${m.to_location_name || '#' + m.to_location_id}`
+                          : (m.location_name || '—')}
+                      </td>
+                      <td>{m.document || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </div>
         </div>

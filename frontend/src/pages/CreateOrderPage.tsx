@@ -28,7 +28,7 @@ export function CreateOrderPage() {
   useEffect(() => {
     getMasters().then(setMasters).catch(() => {});
     getOrderGroups().then(setGroups).catch(() => {});
-    getLocations().then(setLocations).catch(() => {});
+    getLocations().then((rows) => setLocations(rows.filter((row) => row.is_stock_location !== false))).catch(() => {});
   }, []);
 
   function setClient(f: 'name' | 'phone' | 'email' | 'address', v: string) {

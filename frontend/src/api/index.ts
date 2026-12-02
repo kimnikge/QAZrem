@@ -30,8 +30,8 @@ export {
 } from './orders';
 
 export {
-  type Part, type CreatePartInput, type Tag,
-  getParts, writeoffPart, getPartsSummary, getPartMovements,
+  type Part, type PartMovement, type PartStockLocation, type CreatePartInput, type Tag,
+  getParts, getStock, getPartHistory, writeoffPart, getPartsSummary, getPartMovements,
   createPart, updatePart, receivePart, deletePart, correctPart, transferPart,
   getTags, createTag, deleteTag,
 } from './parts';

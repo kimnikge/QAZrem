@@ -9,7 +9,6 @@ import type { PoolClient } from 'pg';
 import { pool } from '../db/pool.js';
 import { BadRequestError, NotFoundError } from '../lib/errors.js';
 import { withdrawFifo } from '../lib/fifo.js';
-import { withdrawPartLocations } from '../lib/part-locations.js';
 import { STATUS_TRANSITIONS } from '../types/domain.js';
 import { sendTelegramMessage } from './telegram.js';
 import { createNotification, checkStockAlerts } from './notifications.service.js';
@@ -339,16 +338,13 @@ export async function assignPartToOrder(
         [orderId, partId, batch.qty, batch.price, selling_price, batch.batchId],
       );
       await dbClient.query(
-        `INSERT INTO part_movements (part_id, type, quantity, order_id, batch_id, batch_number)
-         VALUES ($1, 'outgoing', $2, $3, $4, $5)`,
-        [partId, batch.qty, orderId, batch.batchId, batch.batchNumber],
+        `INSERT INTO part_movements (part_id, type, quantity, order_id, batch_id, batch_number, location_id)
+         VALUES ($1, 'outgoing', $2, $3, $4, $5, $6)`,
+        [partId, batch.qty, orderId, batch.batchId, batch.batchNumber, batch.locationId],
       );
     }
 
-    // parts.quantity пересчитывается триггером из SUM(part_batches)
-
-    // Снимаем остаток по локациям
-    await withdrawPartLocations(dbClient, partId, quantity);
+    // parts.quantity и part_locations пересчитываются триггерами part_batch_stock
 
     // Перевод активных резервов заказа в 'used'
     await consumeReservations(dbClient, orderId, partId, quantity);
@@ -402,16 +398,13 @@ async function writeoffParts(
         [orderId, part.part_id, batch.qty, batch.price, sellingPrice, batch.batchId],
       );
       await client.query(
-        `INSERT INTO part_movements (part_id, type, quantity, order_id, batch_id, batch_number)
-         VALUES ($1, 'outgoing', $2, $3, $4, $5)`,
-        [part.part_id, batch.qty, orderId, batch.batchId, batch.batchNumber],
+        `INSERT INTO part_movements (part_id, type, quantity, order_id, batch_id, batch_number, location_id)
+         VALUES ($1, 'outgoing', $2, $3, $4, $5, $6)`,
+        [part.part_id, batch.qty, orderId, batch.batchId, batch.batchNumber, batch.locationId],
       );
     }
 
-    // parts.quantity пересчитывается триггером из SUM(part_batches)
-
-    // Снимаем остаток по локациям
-    await withdrawPartLocations(client, part.part_id, part.quantity);
+    // parts.quantity и part_locations пересчитываются триггерами part_batch_stock
 
     // Перевод активных резервов заказа в 'used'
     await consumeReservations(client, orderId, part.part_id, part.quantity);

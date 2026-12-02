@@ -172,7 +172,8 @@ export function SettingsPage() {
 
   async function loadLocations() {
     try {
-      setLocations(await getLocations());
+      const rows = await getLocations();
+      setLocations(rows.filter((row) => row.is_stock_location !== false));
     } catch (err) {
       console.error(err);
     }

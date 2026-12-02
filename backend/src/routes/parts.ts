@@ -3,11 +3,7 @@ import { z } from 'zod';
 import type { PoolClient } from 'pg';
 import { pool } from '../db/pool.js';
 import { withTransaction } from '../db/withTransaction.js';
-import {
-  depositPartLocation,
-  withdrawPartLocations,
-  getPartLocationBalance,
-} from '../lib/part-locations.js';
+import { depositBatchStock, transferBatchStock } from '../lib/part-batch-stock.js';
 import { withdrawFifo } from '../lib/fifo.js';
 import { NotFoundError, BadRequestError } from '../lib/errors.js';
 import { requireAuth, requireRole, requirePermission } from '../middleware/auth.js';
@@ -468,7 +464,7 @@ partsRouter.post('/', requireRole('admin'), async (req, res, next) => {
       // Иначе инвариант SUM(part_locations) = parts.quantity ломается, и списание падает
       if (input.quantity > 0) {
         const deposit = await depositToBatch(dbClient, created.id, input.quantity, input.purchase_price);
-        await depositPartLocation(dbClient, created.id, null, input.quantity);
+        await depositBatchStock(dbClient, deposit.batchId, null, input.quantity);
         await dbClient.query(
           `INSERT INTO part_movements (part_id, type, quantity, document, batch_id, batch_number)
            VALUES ($1, 'correction', $2, 'Начальный остаток при создании запчасти', $3, $4)`,
@@ -636,8 +632,8 @@ partsRouter.post('/movement', requirePermission('parts.receive'), async (req, re
 
       // parts.quantity пересчитывается триггером из SUM(part_batches)
 
-      // Остаток по локации (без локации → «Общий склад»)
-      await depositPartLocation(dbClient, input.part_id, input.location_id || null, input.quantity);
+      // Партия приходуется на выбранный склад (без локации → склад по умолчанию)
+      await depositBatchStock(dbClient, batchId, input.location_id || null, input.quantity);
 
       // Запись в part_movements
       await dbClient.query(
@@ -686,27 +682,23 @@ partsRouter.post('/writeoff', requirePermission('parts.writeoff'), async (req, r
         throw new BadRequestError(`Недостаточно на складе. Доступно: ${part.rows[0].quantity}`);
       }
 
-      // FIFO: единая реализация списания по партиям (lib/fifo.ts)
+      // FIFO по выбранному складу (если location_id не задан — по всем)
       const usedBatches = await withdrawFifo(
         dbClient,
         input.part_id,
         input.quantity,
-        (missing) => `Несоответствие остатков: недостаточно в партиях (не хватает ${missing}шт). Обратитесь к админу.`,
+        (missing) => `Недостаточно остатка на выбранном складе: не хватает ${missing}шт.`,
+        input.location_id ?? null,
       );
-
-      // parts.quantity пересчитывается триггером из SUM(part_batches)
-
-      // Снимаем остаток по локациям
-      await withdrawPartLocations(dbClient, input.part_id, input.quantity);
 
       // Записи в part_movements (по одной на каждую использованную партию)
       for (const ub of usedBatches) {
         await dbClient.query(
           `INSERT INTO part_movements (part_id, type, quantity, order_id, document,
-              batch_id, batch_number)
-           VALUES ($1, 'writeoff', $2, $3, $4, $5, $6)`,
+              batch_id, batch_number, location_id)
+           VALUES ($1, 'writeoff', $2, $3, $4, $5, $6, $7)`,
           [input.part_id, ub.qty, input.order_id || null, input.document || null,
-           ub.batchId, ub.batchNumber]
+           ub.batchId, ub.batchNumber, ub.locationId]
         );
       }
 
@@ -741,31 +733,25 @@ partsRouter.post('/transfer', requireRole('admin'), async (req, res, next) => {
       );
       if (part.rows.length === 0) throw new NotFoundError('Запчасть');
 
-      // Проверяем достаточность остатка на локации-источнике
-      const balance = await getPartLocationBalance(
-        dbClient, input.part_id, input.from_location_id
+      // Списываем с источника и зачисляем на назначение с сохранением партий
+      const used = await transferBatchStock(
+        dbClient,
+        input.part_id,
+        input.from_location_id,
+        input.to_location_id,
+        input.quantity,
       );
-      if (balance < input.quantity) {
-        throw new BadRequestError(
-          `Недостаточно на локации-источнике. Доступно: ${balance}шт`
+
+      // Запись движения по каждой использованной партии
+      for (const u of used) {
+        await dbClient.query(
+          `INSERT INTO part_movements (part_id, type, quantity, document,
+              batch_id, batch_number, from_location_id, to_location_id)
+           VALUES ($1, 'transfer', $2, $3, $4, $5, $6, $7)`,
+          [input.part_id, u.qty, input.document || null,
+           u.batchId, u.batchNumber, input.from_location_id, input.to_location_id]
         );
       }
-
-      // Списываем с источника и зачисляем на назначение
-      await dbClient.query(
-        `UPDATE part_locations SET quantity = quantity - $1, updated_at = NOW()
-         WHERE part_id = $2 AND location_id = $3`,
-        [input.quantity, input.part_id, input.from_location_id]
-      );
-      await depositPartLocation(dbClient, input.part_id, input.to_location_id, input.quantity);
-
-      // Запись движения (общий остаток parts.quantity не меняется)
-      await dbClient.query(
-        `INSERT INTO part_movements (part_id, type, quantity, document, from_location_id, to_location_id)
-         VALUES ($1, 'transfer', $2, $3, $4, $5)`,
-        [input.part_id, input.quantity, input.document || null,
-         input.from_location_id, input.to_location_id]
-      );
 
       return part.rows[0].name;
     });
@@ -822,8 +808,8 @@ partsRouter.post('/correction', requireRole('admin'), async (req, res, next) => 
         );
         batchNotes.push(`+${delta}шт → партия ${deposit.batchNumber}`);
 
-        // Остаток по локации («Общий склад»)
-        await depositPartLocation(dbClient, input.part_id, null, delta);
+        // Зачисляем на склад по умолчанию (партия сохраняется)
+        await depositBatchStock(dbClient, deposit.batchId, null, delta);
       } else {
         // Уменьшение: FIFO-списание по партиям (единая реализация)
         const used = await withdrawFifo(dbClient, input.part_id, -delta);
@@ -836,8 +822,8 @@ partsRouter.post('/correction', requireRole('admin'), async (req, res, next) => 
           batchNotes.push(`-${u.qty}шт ← партия ${u.batchNumber} (${u.price}₸)`);
         }
 
-        // Снимаем остаток по локациям
-        await withdrawPartLocations(dbClient, input.part_id, -delta);
+        // Снятие уже произошло через withdrawFifo → part_batch_stock;
+        // part_locations и parts.quantity пересчитываются триггерами.
       }
 
       // parts.quantity пересчитывается триггером из SUM(part_batches)

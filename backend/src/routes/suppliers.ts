@@ -4,7 +4,7 @@ import { pool } from '../db/pool.js';
 import { NotFoundError, BadRequestError } from '../lib/errors.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { buildPatchQuery } from '../lib/query-builder.js';
-import { withdrawPartLocations } from '../lib/part-locations.js';
+import { withdrawBatchStockForBatch } from '../lib/part-batch-stock.js';
 import { createNotification, checkStockAlerts } from '../services/notifications.service.js';
 
 export const suppliersRouter = Router();
@@ -124,11 +124,14 @@ suppliersRouter.post('/:id/return', requireRole('admin'), async (req, res, next)
 
     // Проверяем партию
     const batch = await dbClient.query(
-      `SELECT id, batch_number, current_quantity, supplier_id
+      `SELECT id, part_id, batch_number, current_quantity, supplier_id
        FROM part_batches WHERE id = $1 AND supplier_id = $2 FOR UPDATE`,
       [batch_id, supplierId]
     );
     if (batch.rows.length === 0) throw new NotFoundError('Партия у этого поставщика');
+    if (Number(batch.rows[0].part_id) !== part_id) {
+      throw new BadRequestError('Партия принадлежит другой запчасти');
+    }
 
     if (batch.rows[0].current_quantity < quantity) {
       throw new BadRequestError(
@@ -136,25 +139,19 @@ suppliersRouter.post('/:id/return', requireRole('admin'), async (req, res, next)
       );
     }
 
-    // Уменьшаем остаток партии
-    await dbClient.query(
-      'UPDATE part_batches SET current_quantity = current_quantity - $1 WHERE id = $2',
-      [quantity, batch_id]
-    );
+    // Снимаем остаток партии с складов; триггеры обновят
+    // part_batches.current_quantity и parts.quantity.
+    const used = await withdrawBatchStockForBatch(dbClient, batch_id, part_id, quantity);
 
-    // parts.quantity пересчитывается триггером trg_batches_sync_quantity
-    // из SUM(part_batches.current_quantity). Ручное уменьшение здесь
-    // привело бы к двойному списанию остатка.
-
-    // Снимаем остаток по локациям
-    await withdrawPartLocations(dbClient, part_id, quantity);
-
-    // Запись в part_movements
-    await dbClient.query(
-      `INSERT INTO part_movements (part_id, type, quantity, batch_id, batch_number, supplier_id, document)
-       VALUES ($1, 'return_supplier', $2, $3, $4, $5, $6)`,
-      [part_id, quantity, batch_id, batch.rows[0].batch_number, supplierId, reason || null]
-    );
+    // Запись в part_movements по каждому складу
+    for (const u of used) {
+      await dbClient.query(
+        `INSERT INTO part_movements (part_id, type, quantity, batch_id, batch_number,
+            supplier_id, document, location_id)
+         VALUES ($1, 'return_supplier', $2, $3, $4, $5, $6, $7)`,
+        [part_id, u.qty, batch_id, batch.rows[0].batch_number, supplierId, reason || null, u.locationId]
+      );
+    }
 
     await dbClient.query('COMMIT');
 

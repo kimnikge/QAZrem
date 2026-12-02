@@ -12,7 +12,7 @@ locationsRouter.use(requireAuth);
 locationsRouter.get('/', async (_req, res, next) => {
   try {
     const result = await pool.query(
-      'SELECT id, name, address, created_at FROM locations ORDER BY name'
+      'SELECT id, name, address, is_stock_location, created_at FROM locations ORDER BY name'
     );
     res.json(result.rows);
   } catch (error) {
@@ -30,7 +30,7 @@ locationsRouter.post('/', requireRole('admin'), async (req, res, next) => {
   try {
     const input = locationSchema.parse(req.body);
     const result = await pool.query(
-      'INSERT INTO locations (name, address) VALUES ($1, $2) RETURNING id, name, address, created_at',
+      'INSERT INTO locations (name, address) VALUES ($1, $2) RETURNING id, name, address, is_stock_location, created_at',
       [input.name, input.address || null]
     );
     res.status(201).json(result.rows[0]);
@@ -49,7 +49,7 @@ locationsRouter.put('/:id', requireRole('admin'), async (req, res, next) => {
     }
     const input = locationSchema.parse(req.body);
     const result = await pool.query(
-      'UPDATE locations SET name = $1, address = $2 WHERE id = $3 RETURNING id, name, address, created_at',
+      'UPDATE locations SET name = $1, address = $2 WHERE id = $3 RETURNING id, name, address, is_stock_location, created_at',
       [input.name, input.address || null, id]
     );
     if (result.rows.length === 0) throw new NotFoundError('Локация');

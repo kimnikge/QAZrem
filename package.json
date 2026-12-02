@@ -24,12 +24,17 @@
   "devDependencies": {
     "@playwright/test": "^1.61.0",
     "concurrently": "^8.2.2",
-    "dotenv-cli": "^11.0.0"
+    "dotenv-cli": "^11.0.0",
+    "glob": "^15.0.0",
+    "minimatch": "^11.0.10",
+    "vite": "^8.4.1"
   },
   "overrides": {
     "vitest": {
-      "vite": "8.2.2"
+      "vite": "8.4.1"
     },
-    "qs": "^6.16.0"
+    "qs": "^6.16.0",
+    "minimatch": "^11.0.10",
+    "glob": "^15.0.0"
   }
 }

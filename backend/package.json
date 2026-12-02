@@ -29,7 +29,7 @@
     "jsonwebtoken": "^9.0.3",
     "morgan": "^1.11.0",
     "pg": "^8.11.3",
-    "zod": "^3.22.4"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
@@ -40,7 +40,7 @@
     "@types/node": "^20.11.30",
     "@types/pg": "^8.10.9",
     "@types/supertest": "^7.2.0",
-    "node-pg-migrate": "^8.0.4",
+    "node-pg-migrate": "^9.0.0",
     "supertest": "^7.2.2",
     "tsx": "^4.7.1",
     "typescript": "^5.4.2",

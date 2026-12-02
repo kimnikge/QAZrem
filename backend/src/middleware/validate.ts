@@ -26,7 +26,7 @@ export function validateBody<T>(schema: ZodSchema<T>) {
       next();
     } catch (error) {
       if (error instanceof ZodError) {
-        next(new BadRequestError(`Ошибка валидации: ${error.errors.map((e) => e.message).join('; ')}`));
+        next(new BadRequestError(`Ошибка валидации: ${error.issues.map((e) => e.message).join('; ')}`));
         return;
       }
       next(error);
@@ -46,7 +46,7 @@ export function validateQuery<T>(schema: ZodSchema<T>) {
       next();
     } catch (error) {
       if (error instanceof ZodError) {
-        next(new BadRequestError(`Ошибка валидации параметров: ${error.errors.map((e) => e.message).join('; ')}`));
+        next(new BadRequestError(`Ошибка валидации параметров: ${error.issues.map((e) => e.message).join('; ')}`));
         return;
       }
       next(error);

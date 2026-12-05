@@ -10,7 +10,9 @@
   --success: #16a34a;
   --warning: #d97706;
   --card-bg: #ffffff;
-  --border: #dbd8d0;
+  --border: #d4d0c7;
+  --input-bg: #ffffff;
+  --input-border: #cfcbc2;
   --text: #141410;
   --text-muted: #5c5a52;
   --radius: 6px;
@@ -32,8 +34,11 @@ body.dark {
   --success: #34d399;
   --warning: #fbbf24;
   --card-bg: rgba(24,24,32,0.7);
-  --border: rgba(255,255,255,0.08);
+  --border: rgba(255,255,255,0.16);
+  --input-bg: #1b1b25;
+  --input-border: rgba(255,255,255,0.22);
   --text: #eeede6;
+  color-scheme: dark;
   --text-muted: #9c988e;
   --radius: 6px;
   --font-mono: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
@@ -2152,4 +2157,64 @@ body.dark .chip.active {
   background: rgba(139,92,246,0.18);
   color: #d0c0fd;
   border-color: transparent;
+}
+
+/* ============================================================
+   Theme-safe form controls and tables
+   ============================================================ */
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+select,
+textarea {
+  background-color: var(--input-bg);
+  color: var(--text);
+  border-color: var(--input-border);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #8b8880;
+}
+
+body.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+body.dark select,
+body.dark textarea {
+  background-color: var(--input-bg) !important;
+  color: var(--text) !important;
+  border-color: var(--input-border) !important;
+}
+
+body.dark input::placeholder,
+body.dark textarea::placeholder {
+  color: #8b8880 !important;
+}
+
+body.dark select option {
+  background-color: #1b1b25;
+  color: #eeede6;
+}
+
+body.dark .table {
+  background: rgba(24,24,32,0.55);
+  border-color: var(--border);
+}
+
+body.dark .table th {
+  background: rgba(255,255,255,0.06);
+  color: #c9c6bc;
+  border-bottom-color: var(--border);
+}
+
+body.dark .table td {
+  color: #e8e6dd;
+  border-bottom-color: rgba(255,255,255,0.08);
+}
+
+body.dark .ro-table th {
+  background: rgba(255,255,255,0.05);
+  color: #c9c6bc;
+}
+
+body.dark .ro-table td {
+  border-bottom-color: rgba(255,255,255,0.08);
 }

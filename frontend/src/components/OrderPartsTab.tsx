@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Trash2, Wrench, Package, Plus } from 'lucide-react';
 import { getParts, getServices, type Part, type Service } from '../api';
 import type { Location } from '../api/locations';
+import { SearchSelect } from './SearchSelect';
 
 type SelectedPart = {
   part_id: number;
@@ -127,19 +128,17 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
       {picker === 'service' && (
         <div style={{ background: 'var(--bg)', borderRadius: 10, padding: 12, marginBottom: 12 }}>
           <label className="glass-label">Выберите услугу</label>
-          <select
-            className="glass-select"
-            value=""
-            autoFocus
-            onChange={(e) => e.target.value && addService(Number(e.target.value))}
-          >
-            <option value="">— Выберите услугу —</option>
-            {allServices.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} — {Number(s.price)} ₸{s.master_commission_pct > 0 ? ` (мастеру ${s.master_commission_pct}%)` : ''}
-              </option>
-            ))}
-          </select>
+          <SearchSelect
+            options={allServices.map((s) => ({
+              value: s.id,
+              label: s.name,
+              meta: `${Number(s.price)} ₸${s.master_commission_pct > 0 ? ` · мастеру ${s.master_commission_pct}%` : ''}`,
+            }))}
+            placeholder="— Выберите услугу —"
+            searchPlaceholder="Поиск услуги..."
+            defaultOpen
+            onSelect={addService}
+          />
           <button type="button" className="glass-btn glass-btn-ghost" onClick={() => setPicker(null)} style={{ marginTop: 8, fontSize: 12 }}>
             Отмена
           </button>
@@ -149,19 +148,18 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
       {picker === 'part' && (
         <div style={{ background: 'var(--bg)', borderRadius: 10, padding: 12, marginBottom: 12 }}>
           <label className="glass-label">Выберите запчасть</label>
-          <select
-            className="glass-select"
-            value=""
-            autoFocus
-            onChange={(e) => e.target.value && addPart(Number(e.target.value))}
-          >
-            <option value="">— Выберите запчасть —</option>
-            {allParts.map((p) => (
-              <option key={p.id} value={p.id} disabled={p.quantity < 1}>
-                {p.name} ({p.sku}) — {Number(p.selling_price)} ₸ | Ост: {p.quantity}
-              </option>
-            ))}
-          </select>
+          <SearchSelect
+            options={allParts.map((p) => ({
+              value: p.id,
+              label: `${p.name} (${p.sku})`,
+              meta: `${Number(p.selling_price)} ₸ · ост. ${p.quantity}`,
+              disabled: p.quantity < 1,
+            }))}
+            placeholder="— Выберите запчасть —"
+            searchPlaceholder="Поиск по названию, артикулу..."
+            defaultOpen
+            onSelect={addPart}
+          />
           <button type="button" className="glass-btn glass-btn-ghost" onClick={() => setPicker(null)} style={{ marginTop: 8, fontSize: 12 }}>
             Отмена
           </button>

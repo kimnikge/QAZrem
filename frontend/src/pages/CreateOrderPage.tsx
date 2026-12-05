@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createOrder, getMasters, getLocations, getOrderGroups, type CreateOrderInput, type Location, type OrderGroup } from '../api';
-import { Wrench, FileText, Plus, UserPlus } from 'lucide-react';
+import { Plus, UserPlus } from 'lucide-react';
 import { OrderPartsTab } from '../components/OrderPartsTab';
 import { OrderParamsCard } from '../components/OrderParamsCard';
 import { useOrderAutocomplete } from '../hooks/useOrderAutocomplete';
@@ -21,7 +21,6 @@ export function CreateOrderPage() {
     source: 'звонок',
   });
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<'general' | 'parts'>('general');
   const [selectedParts, setSelectedParts] = useState<Array<{ part_id: number; quantity: number; name: string; sku: string; selling_price: string; location_id: number }>>([]);
   const [selectedServices, setSelectedServices] = useState<Array<{ service_id: number; quantity: number; name: string; price: string }>>([]);
 
@@ -86,11 +85,6 @@ export function CreateOrderPage() {
       <div className="page-header"><h2>Новый заказ</h2></div>
       {error && <div className="glass-error">⚠ {error}</div>}
       <form onSubmit={(e) => handleSubmit(e, 'create_open')} className="glass-form">
-        <div className="glass-tabs">
-          <button type="button" className={'glass-tab' + (tab === 'general' ? ' active' : '')} onClick={() => setTab('general')}><FileText size={16} /> Основное</button>
-          <button type="button" className={'glass-tab' + (tab === 'parts' ? ' active' : '')} onClick={() => setTab('parts')}><Wrench size={16} /> Запчасти и услуги{(selectedParts.length + selectedServices.length) > 0 && <span className="ro-tab-count">{selectedParts.length + selectedServices.length}</span>}</button>
-        </div>
-        {tab === 'general' && (<>
         <div className="glass-card">
           <div className="glass-card-legend">Клиент</div>
           <div style={{ position: 'relative', marginBottom: 14 }}>
@@ -202,9 +196,8 @@ export function CreateOrderPage() {
             onChange={e => setForm(p => ({ ...p, manager_notes: e.target.value }))} rows={2} style={{ marginTop: 8 }} />
 
         </div>
+        <OrderPartsTab selectedParts={selectedParts} onPartsChange={setSelectedParts} selectedServices={selectedServices} onServicesChange={setSelectedServices} locations={locations} />
         <OrderParamsCard form={form} setForm={setForm} masters={masters} locations={locations} />
-        </>)}
-        {tab === 'parts' && <OrderPartsTab selectedParts={selectedParts} onPartsChange={setSelectedParts} selectedServices={selectedServices} onServicesChange={setSelectedServices} locations={locations} />}
         <div className="glass-actions">
           <button type="button" className="glass-btn glass-btn-ghost" onClick={() => navigate('/')}>Отмена</button>
           <button type="button" className="glass-btn glass-btn-secondary" onClick={(e) => handleSubmit(e, 'create_new')}><Plus size={16} /> Сохранить и создать ещё</button>

@@ -56,8 +56,8 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
   }
 
   const colWidth: Record<ColumnKey, number> = {
-    id: 90, status: 148, priority: 48, deadline: 78, client: 170,
-    device: 190, issue: 200, master: 130, group: 110, cost: 104,
+    id: 80, status: 132, priority: 44, deadline: 70, client: 152,
+    device: 172, issue: 168, master: 110, group: 92, cost: 92,
   };
   const firstKey = colOrder[0];
   const lastKey = colOrder[colOrder.length - 1];

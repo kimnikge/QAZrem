@@ -157,15 +157,28 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
           {colOrder.map(key => {
             const col = defaultColumns.find(c => c.key === key)!;
             const st = stickyFor(key);
+            const moveTo = (from: ColumnKey, to: ColumnKey) => {
+              if (!from || from === to) return;
+              const no = [...colOrder];
+              const fi = no.indexOf(from), ti = no.indexOf(to);
+              if (fi < 0 || ti < 0) return;
+              no.splice(fi, 1);
+              no.splice(ti, 0, from);
+              onColOrderChange(no); saveColumnOrder(no);
+            };
             return <th key={key} className={st.cls.trim()} draggable
-              onDragStart={() => onDragColChange(key)} onDragOver={e => e.preventDefault()}
-              onDrop={() => {
-                if (dragCol && dragCol !== key) {
-                  const no = [...colOrder]; const fi = no.indexOf(dragCol); const ti = no.indexOf(key);
-                  no.splice(fi, 1); no.splice(ti, 0, dragCol);
-                  onColOrderChange(no); saveColumnOrder(no);
-                }
+              onDragStart={e => {
+                e.dataTransfer.setData('text/plain', key);
+                e.dataTransfer.effectAllowed = 'move';
+                onDragColChange(key);
+              }}
+              onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+              onDragEnter={e => e.preventDefault()}
+              onDrop={e => {
+                e.preventDefault();
+                const from = (e.dataTransfer.getData('text/plain') || dragCol) as ColumnKey;
                 onDragColChange(null);
+                moveTo(from, key);
               }}
               onDragEnd={() => onDragColChange(null)}
               style={{ ...st.style, cursor: 'grab', opacity: dragCol === key ? 0.4 : 1, transition: 'opacity 0.15s' }}

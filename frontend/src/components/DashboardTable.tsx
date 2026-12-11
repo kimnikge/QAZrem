@@ -58,10 +58,10 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
   const firstKey = colOrder[0];
   const lastKey = colOrder[colOrder.length - 1];
   const leftOffset = onToggleSelect ? 32 : 0;
-  const stickyFor = (key: ColumnKey) =>
-    key === firstKey ? { cls: ' sticky-left', style: { left: leftOffset } as React.CSSProperties }
-    : key === lastKey ? { cls: ' sticky-right', style: { right: 0 } as React.CSSProperties }
-    : { cls: '', style: {} as React.CSSProperties };
+  // Колонки не закрепляем: при перетаскивании sticky-ячейки наезжали на соседние
+  // и получалась «каша». Закреплён только столбец с чекбоксами.
+  void firstKey; void lastKey; void leftOffset;
+  const stickyFor = (_key: ColumnKey) => ({ cls: '', style: {} as React.CSSProperties });
 
   function renderCell(key: ColumnKey, o: Order) {
     const st = stickyFor(key);

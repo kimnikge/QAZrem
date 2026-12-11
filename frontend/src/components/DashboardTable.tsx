@@ -67,6 +67,32 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
   void firstKey; void lastKey; void leftOffset;
   const stickyFor = (_key: ColumnKey) => ({ cls: '', style: {} as React.CSSProperties });
 
+  function moveColumn(from: ColumnKey, to: ColumnKey) {
+    if (!from || !to || from === to) return;
+    const no = [...colOrder];
+    const fi = no.indexOf(from), ti = no.indexOf(to);
+    if (fi < 0 || ti < 0) return;
+    no.splice(fi, 1);
+    no.splice(ti, 0, from);
+    onColOrderChange(no);
+    saveColumnOrder(no);
+  }
+
+  function startColumnDrag(e: React.MouseEvent, key: ColumnKey) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    onDragColChange(key);
+    const onUp = (ev: MouseEvent) => {
+      window.removeEventListener('mouseup', onUp);
+      const el = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
+      const th = el?.closest('th') as HTMLElement | null;
+      const target = th?.dataset.col as ColumnKey | undefined;
+      onDragColChange(null);
+      if (target) moveColumn(key, target);
+    };
+    window.addEventListener('mouseup', onUp);
+  }
+
   function renderCell(key: ColumnKey, o: Order) {
     const st = stickyFor(key);
     const sticky = st.cls;
@@ -157,30 +183,8 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
           {colOrder.map(key => {
             const col = defaultColumns.find(c => c.key === key)!;
             const st = stickyFor(key);
-            const moveTo = (from: ColumnKey, to: ColumnKey) => {
-              if (!from || from === to) return;
-              const no = [...colOrder];
-              const fi = no.indexOf(from), ti = no.indexOf(to);
-              if (fi < 0 || ti < 0) return;
-              no.splice(fi, 1);
-              no.splice(ti, 0, from);
-              onColOrderChange(no); saveColumnOrder(no);
-            };
-            return <th key={key} className={st.cls.trim()} draggable
-              onDragStart={e => {
-                e.dataTransfer.setData('text/plain', key);
-                e.dataTransfer.effectAllowed = 'move';
-                onDragColChange(key);
-              }}
-              onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
-              onDragEnter={e => e.preventDefault()}
-              onDrop={e => {
-                e.preventDefault();
-                const from = (e.dataTransfer.getData('text/plain') || dragCol) as ColumnKey;
-                onDragColChange(null);
-                moveTo(from, key);
-              }}
-              onDragEnd={() => onDragColChange(null)}
+            return <th key={key} className={st.cls.trim()} data-col={key}
+              onMouseDown={e => startColumnDrag(e, key)}
               style={{ ...st.style, cursor: 'grab', opacity: dragCol === key ? 0.4 : 1, transition: 'opacity 0.15s' }}
               title="Перетащите чтобы изменить порядок">{col.label}</th>;
           })}

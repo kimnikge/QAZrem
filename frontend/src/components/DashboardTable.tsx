@@ -55,6 +55,10 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
     }).catch(() => {});
   }
 
+  const colWidth: Record<ColumnKey, number> = {
+    id: 90, status: 148, priority: 48, deadline: 78, client: 170,
+    device: 190, issue: 200, master: 130, group: 110, cost: 104,
+  };
   const firstKey = colOrder[0];
   const lastKey = colOrder[colOrder.length - 1];
   const leftOffset = onToggleSelect ? 32 : 0;
@@ -137,10 +141,14 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
 
   return (
     <div className="ro-table-wrap">
-      <table className={`ro-table${compact ? ' compact' : ''}`}>
+      <table className={`ro-table${compact ? ' compact' : ''}`} style={{ tableLayout: 'fixed' }}>
+        <colgroup>
+          {onToggleSelectAll && <col style={{ width: 40 }} />}
+          {colOrder.map(key => <col key={key} style={{ width: colWidth[key] }} />)}
+        </colgroup>
         <thead><tr>
           {onToggleSelectAll && (
-            <th style={{ width: 32, paddingLeft: 8 }}>
+            <th style={{ paddingLeft: 8 }}>
               <input type="checkbox"
                 checked={orders.length > 0 && orders.every(o => selected?.has(o.id))}
                 onChange={onToggleSelectAll} title="Выбрать все" />
@@ -170,7 +178,7 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
             return <tr key={o.id} className={`ro-row${o.is_overdue ? ' overdue' : ''}${priClass}${selected?.has(o.id) ? ' selected' : ''}`}
               onClick={() => onRowClick(o)}>
               {onToggleSelect && (
-                <td style={{ width: 32, paddingLeft: 8 }} onClick={e => e.stopPropagation()}>
+                <td style={{ paddingLeft: 8 }} onClick={e => e.stopPropagation()}>
                   <input type="checkbox" checked={selected?.has(o.id) ?? false} onChange={() => onToggleSelect(o.id)} />
                 </td>
               )}

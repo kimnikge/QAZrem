@@ -35,6 +35,7 @@ export function OrderDetailPage() {
   const [events, setEvents] = useState<OrderEvent[]>([]);
   const [eventTab, setEventTab] = useState<'all' | 'comments'>('all');
   const [commentText, setCommentText] = useState('');
+  const [tab, setTab] = useState<'general' | 'items' | 'payments' | 'log'>('general');
 
   async function load() {
     if (!id) return;
@@ -100,15 +101,15 @@ export function OrderDetailPage() {
   if (!order) return <div className="error-message">Заказ не найден</div>;
 
   const isFinal = order.status_slug === 'completed' || order.status_slug === 'cancelled';
-
   return (
     <div>
-      <div className="page-header">
+      <div className="page-header" style={{ gap: 12 }}>
         <Link to="/" className="btn-icon"><ArrowLeft size={20} /></Link>
-        <h2>Заказ №{order.id}</h2>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn-icon" onClick={load}><RefreshCw size={18} /></button>
-          <button className="btn-icon" onClick={() => navigate(`/print-order/${order.id}`)}><Printer size={18} /></button>
+        <h2 style={{ margin: 0 }}>Заказ №{order.id}</h2>
+        <span className="ro-badge">{STATUS_LABELS[order.status_slug] || order.status_name}</span>
+        <div style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
+          <button className="btn-icon" onClick={load} title="Обновить"><RefreshCw size={18} /></button>
+          <button className="btn-icon" onClick={() => navigate(`/print-order/${order.id}`)} title="Печать"><Printer size={18} /></button>
           {user?.role === 'admin' && (
             <button className="btn-icon" onClick={handleDelete} title="Удалить заказ"><Trash2 size={18} /></button>
           )}
@@ -120,130 +121,154 @@ export function OrderDetailPage() {
         </div>
       </div>
 
-      <div className="detail-grid">
-        {commissions && commissions.lines.length > 0 && (
+      <div className="roapp-tabs" role="tablist">
+        {([
+          ['general', 'Общая информация'],
+          ['items', 'Работы и товары'],
+          ['payments', 'Счета и оплата'],
+          ['log', 'Журнал'],
+        ] as const).map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key}
+            className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{label}</button>
+        ))}
+      </div>
+
+      {tab === 'general' && (
+        <div className="detail-grid">
+          <OrderInfoCard order={order} editing={editing}
+            editCost={editCost} onEditCost={setEditCost} editDiscount={editDiscount} onEditDiscount={setEditDiscount}
+            editDiagnosis={editDiagnosis} onEditDiagnosis={setEditDiagnosis} editComment={editComment} onEditComment={setEditComment}
+            editGroupId={editGroupId} onEditGroupId={setEditGroupId} groups={groups} />
+
+          {canEditOrder && availableStatuses.length > 0 && (
+            <div className="detail-card">
+              <h3>Смена статуса</h3>
+              <div className="status-actions">
+                {availableStatuses.map(s => (
+                  <button key={s.slug} className="btn-status" onClick={() => handleStatusChange(s.slug)}>{STATUS_LABELS[s.slug] || s.name}</button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {commissions && commissions.lines.length > 0 && (
+            <div className="detail-card">
+              <h3 className="detail-card-title">Комиссии по заказу</h3>
+              <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 10 }}>
+                {commissions.by_employee.map(e => (
+                  <div key={String(e.employee_id)} style={{ fontSize: 14 }}>
+                    <strong>{e.employee_name || 'Без сотрудника'}</strong>
+                    <span style={{ color: 'var(--text-muted)' }}> · {e.total.toLocaleString('ru-RU')} ₸</span>
+                  </div>
+                ))}
+                <div style={{ marginLeft: 'auto', fontWeight: 600 }}>Итого: {commissions.total.toLocaleString('ru-RU')} ₸</div>
+              </div>
+              <table className="ro-table" style={{ fontSize: 12 }}>
+                <thead><tr><th>Позиция</th><th>Сумма</th><th>Прибыль</th><th>База</th><th>%</th><th>Комиссия</th><th>Правило</th></tr></thead>
+                <tbody>
+                  {commissions.lines.map((line, i) => (
+                    <tr key={i}>
+                      <td>{line.name}</td>
+                      <td>{line.amount.toLocaleString('ru-RU')} ₸</td>
+                      <td>{line.profit.toLocaleString('ru-RU')} ₸</td>
+                      <td>{line.calc_base === 'profit' ? 'прибыль' : 'сумма'}</td>
+                      <td>{line.percent}%</td>
+                      <td style={{ fontWeight: 600 }}>{line.commission.toLocaleString('ru-RU')} ₸</td>
+                      <td style={{ color: 'var(--text-muted)' }}>{line.rule_source}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'items' && (
+        <div className="detail-grid">
           <div className="detail-card">
-            <h3 className="detail-card-title">Комиссии по заказу</h3>
-            <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 10 }}>
-              {commissions.by_employee.map(e => (
-                <div key={String(e.employee_id)} style={{ fontSize: 14 }}>
-                  <strong>{e.employee_name || 'Без сотрудника'}</strong>
-                  <span style={{ color: 'var(--text-muted)' }}> · {e.total.toLocaleString('ru-RU')} ₸</span>
+            <OrderPartsSection orderId={order.id} initialParts={order.parts} initialServices={order.services} readOnly={isFinal} onRefresh={load} onError={setError} />
+          </div>
+          <div className="detail-card">
+            <OrderReservationsSection orderId={order.id} readOnly={isFinal} />
+          </div>
+        </div>
+      )}
+
+      {tab === 'payments' && (
+        <div className="detail-grid">
+          {order.status_slug === 'ready' ? (
+            <div className="detail-card" style={{ border: '2px solid #22c55e', background: '#f0fdf4' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+                <span style={{ fontSize: 20 }}>💰</span>
+                <div>
+                  <h3 style={{ margin: 0, color: '#166534' }}>Клиент забирает устройство — примите оплату</h3>
+                  <p style={{ margin: '2px 0 0', fontSize: 13, color: '#166534' }}>Разбейте сумму по кассам и проведите платёж</p>
+                </div>
+              </div>
+              <OrderPaymentsCard order={order} settings={settings} userRole={user?.role} onRefresh={load} onError={setError} />
+            </div>
+          ) : (
+            <OrderPaymentsCard order={order} settings={settings} userRole={user?.role} onRefresh={load} onError={setError} />
+          )}
+        </div>
+      )}
+
+      {tab === 'log' && (
+        <div className="detail-grid">
+          <div className="detail-card">
+            <h3 className="detail-card-title">
+              <span style={{ display: 'inline-flex', gap: 4 }}>
+                <button type="button" className={eventTab === 'all' ? 'roapp-tab active' : 'roapp-tab'} onClick={() => setEventTab('all')}>Все события</button>
+                <button type="button" className={eventTab === 'comments' ? 'roapp-tab active' : 'roapp-tab'} onClick={() => setEventTab('comments')}>Комментарии</button>
+              </span>
+            </h3>
+            <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+              <input className="glass-input" placeholder="Комментарий к заказу…" value={commentText}
+                onChange={e => setCommentText(e.target.value)} />
+              <button type="button" className="btn-secondary" disabled={commentText.trim().length === 0}
+                onClick={async () => {
+                  await addOrderComment(Number(id), commentText.trim());
+                  setCommentText('');
+                  const fresh = await getOrderEvents(Number(id)).catch(() => null);
+                  if (fresh) setEvents(fresh.events);
+                }}>Добавить</button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 340, overflowY: 'auto' }}>
+              {events.filter(e => eventTab === 'all' || e.kind === 'comment').map(e => (
+                <div key={e.id} style={{ fontSize: 13, display: 'flex', gap: 8 }}>
+                  <span style={{ color: 'var(--text-muted)', minWidth: 110 }}>
+                    {new Date(e.created_at).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                  <span style={{ minWidth: 80, color: 'var(--text-muted)' }}>{e.user_name || '—'}</span>
+                  <span>
+                    {e.kind === 'created' && 'Заказ создан'}
+                    {e.kind === 'status' && <>Статус → <strong>{e.new_value}</strong>{e.comment ? ` (${e.comment})` : ''}</>}
+                    {e.kind === 'field' && <>Поле <code>{e.field}</code> = {e.new_value}</>}
+                    {e.kind === 'part_added' && <>Добавлена запчасть: {e.new_value}</>}
+                    {e.kind === 'part_removed' && <>Удалена запчасть: {e.new_value}</>}
+                    {e.kind === 'comment' && <em>{e.comment}</em>}
+                  </span>
                 </div>
               ))}
-              <div style={{ marginLeft: 'auto', fontWeight: 600 }}>Итого: {commissions.total.toLocaleString('ru-RU')} ₸</div>
+              {events.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>Пока пусто</div>}
             </div>
-            <table className="ro-table" style={{ fontSize: 12 }}>
-              <thead><tr><th>Позиция</th><th>Сумма</th><th>Прибыль</th><th>База</th><th>%</th><th>Комиссия</th><th>Правило</th></tr></thead>
-              <tbody>
-                {commissions.lines.map((line, i) => (
-                  <tr key={i}>
-                    <td>{line.name}</td>
-                    <td>{line.amount.toLocaleString('ru-RU')} ₸</td>
-                    <td>{line.profit.toLocaleString('ru-RU')} ₸</td>
-                    <td>{line.calc_base === 'profit' ? 'прибыль' : 'сумма'}</td>
-                    <td>{line.percent}%</td>
-                    <td style={{ fontWeight: 600 }}>{line.commission.toLocaleString('ru-RU')} ₸</td>
-                    <td style={{ color: 'var(--text-muted)' }}>{line.rule_source}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </div>
-        )}
-        <div className="detail-card">
-          <h3 className="detail-card-title">
-            <span style={{ display: 'inline-flex', gap: 4 }}>
-              <button type="button" className={eventTab === 'all' ? 'roapp-tab active' : 'roapp-tab'} onClick={() => setEventTab('all')}>Все события</button>
-              <button type="button" className={eventTab === 'comments' ? 'roapp-tab active' : 'roapp-tab'} onClick={() => setEventTab('comments')}>Комментарии</button>
-            </span>
-          </h3>
-          <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-            <input className="glass-input" placeholder="Комментарий к заказу…" value={commentText}
-              onChange={e => setCommentText(e.target.value)} />
-            <button type="button" className="btn-secondary" disabled={commentText.trim().length === 0}
-              onClick={async () => {
-                await addOrderComment(Number(id), commentText.trim());
-                setCommentText('');
-                const fresh = await getOrderEvents(Number(id)).catch(() => null);
-                if (fresh) setEvents(fresh.events);
-              }}>Добавить</button>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 320, overflowY: 'auto' }}>
-            {events.filter(e => eventTab === 'all' || e.kind === 'comment').map(e => (
-              <div key={e.id} style={{ fontSize: 13, display: 'flex', gap: 8 }}>
-                <span style={{ color: 'var(--text-muted)', minWidth: 120 }}>
-                  {new Date(e.created_at).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
-                </span>
-                <span style={{ minWidth: 90, color: 'var(--text-muted)' }}>{e.user_name || '—'}</span>
-                <span>
-                  {e.kind === 'created' && 'Заказ создан'}
-                  {e.kind === 'status' && <>Статус → <strong>{e.new_value}</strong>{e.comment ? ` (${e.comment})` : ''}</>}
-                  {e.kind === 'field' && <>Поле <code>{e.field}</code> = {e.new_value}</>}
-                  {e.kind === 'part_added' && <>Добавлена запчасть: {e.new_value}</>}
-                  {e.kind === 'part_removed' && <>Удалена запчасть: {e.new_value}</>}
-                  {e.kind === 'comment' && <em>{e.comment}</em>}
-                </span>
-              </div>
-            ))}
-            {events.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>Пока пусто</div>}
-          </div>
-        </div>
-        <OrderInfoCard order={order} editing={editing}
-          editCost={editCost} onEditCost={setEditCost} editDiscount={editDiscount} onEditDiscount={setEditDiscount}
-          editDiagnosis={editDiagnosis} onEditDiagnosis={setEditDiagnosis} editComment={editComment} onEditComment={setEditComment}
-          editGroupId={editGroupId} onEditGroupId={setEditGroupId} groups={groups} />
 
-        {canEditOrder && availableStatuses.length > 0 && (
-          <div className="detail-card">
-            <h3>Смена статуса</h3>
-            <div className="status-actions">
-              {availableStatuses.map(s => (
-                <button key={s.slug} className="btn-status" onClick={() => handleStatusChange(s.slug)}>{STATUS_LABELS[s.slug] || s.name}</button>
+          {!editing && order.history.length > 0 && (
+            <div className="detail-card">
+              <h3>История статусов</h3>
+              {order.history.map(h => (
+                <div key={h.id} className="history-item">
+                  <div className="history-status">{h.from_status_name && <span>{h.from_status_name} → </span>}<strong>{h.to_status_name}</strong></div>
+                  {h.comment && <div className="history-comment">{h.comment}</div>}
+                  <div className="history-meta">{h.user_name} · {new Date(h.created_at).toLocaleString()}</div>
+                </div>
               ))}
             </div>
-          </div>
-        )}
-
-        {/* Блок оплаты — всегда виден */}
-        {order.status_slug === 'ready' ? (
-          <div className="detail-card" style={{ border: '2px solid #22c55e', background: '#f0fdf4' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-              <span style={{ fontSize: 20 }}>💰</span>
-              <div>
-                <h3 style={{ margin: 0, color: '#166534' }}>Клиент забирает устройство — примите оплату</h3>
-                <p style={{ margin: '2px 0 0', fontSize: 13, color: '#166534' }}>Разбейте сумму по кассам и проведите платёж</p>
-              </div>
-            </div>
-            <OrderPaymentsCard order={order} settings={settings} userRole={user?.role} onRefresh={load} onError={setError} />
-          </div>
-        ) : (
-          <OrderPaymentsCard order={order} settings={settings} userRole={user?.role} onRefresh={load} onError={setError} />
-        )}
-
-        {!editing && (
-          <div className="detail-card detail-card-full">
-            <h3>История</h3>
-            {order.history.map(h => (
-              <div key={h.id} className="history-item">
-                <div className="history-status">{h.from_status_name && <span>{h.from_status_name} → </span>}<strong>{h.to_status_name}</strong></div>
-                {h.comment && <div className="history-comment">{h.comment}</div>}
-                <div className="history-meta">{h.user_name} · {new Date(h.created_at).toLocaleString()}</div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Запчасти и услуги */}
-        <div className="detail-card">
-          <OrderPartsSection orderId={order.id} initialParts={order.parts} initialServices={order.services} readOnly={isFinal} onRefresh={load} onError={setError} />
+          )}
         </div>
-
-        {/* Резервы запчастей */}
-        <div className="detail-card">
-          <OrderReservationsSection orderId={order.id} readOnly={isFinal} />
-        </div>
-      </div>
+      )}
     </div>
   );
 }

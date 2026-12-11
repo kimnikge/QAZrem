@@ -1,6 +1,6 @@
 import { FormEvent, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { createOrder, getMasters, getLocations, getOrderGroups, type CreateOrderInput, type Location, type OrderGroup } from '../api';
+import { createOrder, getMasters, getLocations, getOrderGroups, getCatalog, type CatalogEntry, type CreateOrderInput, type Location, type OrderGroup } from '../api';
 import { useEffect } from 'react';
 import { Plus, UserPlus, Wrench, Package, X } from 'lucide-react';
 import { OrderPartsTab } from '../components/OrderPartsTab';
@@ -22,6 +22,8 @@ export function CreateOrderPage() {
   const [masters, setMasters] = useState<Array<{ id: number; name: string }>>([]);
   const [groups, setGroups] = useState<OrderGroup[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
+  const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
+  const [deviceGroup, setDeviceGroup] = useState('');
 
   const ac = useOrderAutocomplete();
 
@@ -29,13 +31,24 @@ export function CreateOrderPage() {
   const [form, setForm] = useState<CreateOrderInput>({ ...EMPTY_FORM, client: { ...EMPTY_FORM.client }, device: { ...EMPTY_FORM.device } });
   const [error, setError] = useState('');
   const [selectedParts, setSelectedParts] = useState<Array<{ part_id: number; quantity: number; name: string; sku: string; selling_price: string; location_id: number }>>([]);
-  const [selectedServices, setSelectedServices] = useState<Array<{ service_id: number; quantity: number; name: string; price: string }>>([]);
+  const [selectedServices, setSelectedServices] = useState<Array<{ service_id: number; quantity: number; name: string; price: string; technician_id?: number | null }>>([]);
 
   useEffect(() => {
     getMasters().then(setMasters).catch(() => {});
     getOrderGroups().then(setGroups).catch(() => {});
     getLocations().then((rows) => setLocations(rows.filter((row) => row.is_stock_location !== false))).catch(() => {});
+    getCatalog({ limit: 1000 }).then((res) => setCatalog(res.items)).catch(() => {});
   }, []);
+
+  const deviceGroups = useMemo(() => [...new Set(catalog.map((i) => i.group_name).filter((g): g is string => Boolean(g)))].sort(), [catalog]);
+  const deviceBrands = useMemo(
+    () => [...new Set(catalog.filter((i) => !deviceGroup || i.group_name === deviceGroup).map((i) => i.brand))].sort(),
+    [catalog, deviceGroup],
+  );
+  const deviceModels = useMemo(
+    () => catalog.filter((i) => i.brand === form.device.brand && (!deviceGroup || i.group_name === deviceGroup)).map((i) => i.model),
+    [catalog, deviceGroup, form.device.brand],
+  );
 
   const itemsTotal = useMemo(() => {
     const parts = selectedParts.reduce((sum, p) => sum + Number(p.selling_price) * p.quantity, 0);
@@ -79,7 +92,7 @@ export function CreateOrderPage() {
         priority: (form.priority as 'normal' | 'urgent' | 'critical') || undefined,
         source: form.source,
         parts: selectedParts.length > 0 ? selectedParts.map(p => ({ part_id: p.part_id, quantity: p.quantity, location_id: p.location_id || undefined })) : undefined,
-        services: selectedServices.length > 0 ? selectedServices.map(s => ({ service_id: s.service_id, quantity: s.quantity })) : undefined,
+        services: selectedServices.length > 0 ? selectedServices.map(s => ({ service_id: s.service_id, quantity: s.quantity, technician_id: s.technician_id ?? null })) : undefined,
         group_id: form.group_id || undefined,
         location_id: form.location_id || undefined,
         password: form.password || undefined,
@@ -185,22 +198,30 @@ export function CreateOrderPage() {
 
             <div className="glass-card">
               <div className="glass-card-legend">Изделие и неисправности</div>
+              <div style={{ marginBottom: 10 }}>
+                <label className="glass-label">Группа устройства</label>
+                <select className="glass-select" value={deviceGroup}
+                  onChange={e => { setDeviceGroup(e.target.value); setForm(prev => ({ ...prev, device: { ...prev.device, brand: '', model: '' } })); }}>
+                  <option value="">— Все группы —</option>
+                  {deviceGroups.map(g => <option key={g} value={g}>{g}</option>)}
+                </select>
+              </div>
               <div className="glass-grid glass-grid-3">
-                <div style={{ position: 'relative' }}>
-                  <input className="glass-input" placeholder="Бренд *" value={form.device.brand}
-                    onChange={e => { setDevice('brand', e.target.value); ac.handleCatalogInput('brand', e.target.value); }}
-                    onBlur={ac.hideSuggestions} required />
-                  {ac.showCatalog && ac.catalogField === 'brand' && <div className="glass-suggestions">
-                    {[...new Set(ac.catalogSuggestions.map(i => i.brand))].map(b => (
-                      <div key={b} className="glass-suggestion-item" onMouseDown={() => { const it = ac.catalogSuggestions.find(i => i.brand === b)!; const d = ac.selectCatalog(it); setForm(p => ({ ...p, device: { ...p.device, ...d } })); }}>{b}</div>))}</div>}
+                <div>
+                  <label className="glass-label">Бренд *</label>
+                  <select className="glass-select" value={form.device.brand}
+                    onChange={e => setForm(prev => ({ ...prev, device: { ...prev.device, brand: e.target.value, model: '' } }))} required>
+                    <option value="">— Выберите бренд —</option>
+                    {deviceBrands.map(b => <option key={b} value={b}>{b}</option>)}
+                  </select>
                 </div>
-                <div style={{ position: 'relative' }}>
-                  <input className="glass-input" placeholder="Модель *" value={form.device.model}
-                    onChange={e => { setDevice('model', e.target.value); ac.handleCatalogInput('model', e.target.value); }}
-                    onBlur={ac.hideSuggestions} required />
-                  {ac.showCatalog && ac.catalogField === 'model' && <div className="glass-suggestions">
-                    {ac.catalogSuggestions.filter(i => i.brand === form.device.brand || !form.device.brand).map((item, idx) => (
-                      <div key={idx} className="glass-suggestion-item" onMouseDown={() => { const d = ac.selectCatalog(item); setForm(p => ({ ...p, device: { ...p.device, ...d } })); }}>{item.brand} {item.model}</div>))}</div>}
+                <div>
+                  <label className="glass-label">Модель *</label>
+                  <select className="glass-select" value={form.device.model}
+                    onChange={e => setDevice('model', e.target.value)} required disabled={!form.device.brand}>
+                    <option value="">{form.device.brand ? '— Выберите модель —' : 'Сначала бренд'}</option>
+                    {deviceModels.map(m => <option key={m} value={m}>{m}</option>)}
+                  </select>
                 </div>
                 <div style={{ position: 'relative' }}>
                   <input className="glass-input" placeholder="IMEI *" value={form.device.imei}
@@ -291,6 +312,7 @@ export function CreateOrderPage() {
             onServicesChange={setSelectedServices}
             locations={locations}
             masterName={masters.find(m => m.id === form.master_id)?.name}
+            masters={masters}
           />
         )}
 

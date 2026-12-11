@@ -241,7 +241,7 @@ export async function createOrder(
     await writeoffParts(dbClient, orderId, createdByUserId, parts);
 
     // --- Добавление услуг ---
-    const services = (input.services as Array<{ service_id: number; quantity: number }> | undefined) ?? [];
+    const services = (input.services as Array<{ service_id: number; quantity: number; technician_id?: number | null }> | undefined) ?? [];
     await assignServices(dbClient, orderId, services);
 
     // Стоимость заказа = сумма списанных запчастей и услуг.
@@ -555,7 +555,7 @@ async function consumeReservations(
 async function assignServices(
   client: PoolClient,
   orderId: number,
-  services: Array<{ service_id: number; quantity: number }>,
+  services: Array<{ service_id: number; quantity: number; technician_id?: number | null }>,
 ): Promise<void> {
   for (const svc of services) {
     const svcResult = await client.query(
@@ -565,10 +565,11 @@ async function assignServices(
     if (svcResult.rows.length === 0) throw new NotFoundError(`Услуга с id=${svc.service_id}`);
 
     await client.query(
-      `INSERT INTO order_services (order_id, service_id, quantity, price_at_moment, master_commission_pct_at_moment)
-       VALUES ($1, $2, $3, $4, $5)`,
+      `INSERT INTO order_services (order_id, service_id, quantity, price_at_moment, master_commission_pct_at_moment, technician_id)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
       [orderId, svc.service_id, svc.quantity || 1,
-       Number(svcResult.rows[0].price), Number(svcResult.rows[0].master_commission_pct)],
+       Number(svcResult.rows[0].price), Number(svcResult.rows[0].master_commission_pct),
+       svc.technician_id ?? null],
     );
   }
 }

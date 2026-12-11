@@ -13,7 +13,7 @@ type SelectedPart = {
   location_id: number;
 };
 
-type SelectedService = { service_id: number; quantity: number; name: string; price: string };
+type SelectedService = { service_id: number; quantity: number; name: string; price: string; technician_id?: number | null };
 
 interface Props {
   selectedParts: SelectedPart[];
@@ -23,9 +23,11 @@ interface Props {
   locations?: Location[];
   /** Мастер заказа — показываем как «Техник», как в ROApp */
   masterName?: string;
+  /** Список сотрудников для выбора техника на строку услуги */
+  masters?: Array<{ id: number; name: string }>;
 }
 
-export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, onServicesChange, locations = [], masterName }: Props) {
+export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, onServicesChange, locations = [], masterName, masters = [] }: Props) {
   const [allParts, setAllParts] = useState<Part[]>([]);
   const [allServices, setAllServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(false);
@@ -90,6 +92,10 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
 
   function updatePartLocation(partId: number, locationId: number) {
     onPartsChange(selectedParts.map((p) => p.part_id === partId ? { ...p, location_id: locationId } : p));
+  }
+
+  function updateServiceTechnician(serviceId: number, technicianId: number | null) {
+    onServicesChange(selectedServices.map((s) => s.service_id === serviceId ? { ...s, technician_id: technicianId } : s));
   }
 
   function updateServiceQty(serviceId: number, qty: number) {
@@ -221,6 +227,15 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
               <Wrench size={12} style={{ color: '#f59e0b', flexShrink: 0 }} />
               <span style={{ flex: 1 }}>{s.name}</span>
               <span style={{ fontWeight: 500 }}>{Number(s.price)} ₸</span>
+              <select
+                value={s.technician_id ?? ''}
+                onChange={(e) => updateServiceTechnician(s.service_id, e.target.value ? Number(e.target.value) : null)}
+                title="Техник по строке"
+                style={{ padding: '5px 6px', border: '1px solid rgba(0,0,0,0.1)', borderRadius: 8, fontSize: 11, background: 'var(--card-bg)', maxWidth: 130 }}
+              >
+                <option value="">— Техник —</option>
+                {masters.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </select>
               <input
                 type="number"
                 min={1}

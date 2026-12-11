@@ -39,7 +39,8 @@ const orderPartSchema = z.object({
 
 const orderServiceSchema = z.object({
   service_id: z.number().int().positive(),
-  quantity: z.number().int().positive().default(1)
+  quantity: z.number().int().positive().default(1),
+  technician_id: z.number().int().positive().nullable().optional(),
 });
 
 // Общие поля заказа — один раз, чтобы не дублировать в двух схемах создания
@@ -333,9 +334,10 @@ ordersRouter.get('/:id([0-9]+)', async (req, res, next) => {
 
     // Услуги
     const servicesResult = await pool.query(
-      `SELECT osrv.*, s.name AS service_name
+      `SELECT osrv.*, s.name AS service_name, u.name AS technician_name
       FROM order_services osrv
       JOIN services s ON s.id = osrv.service_id
+      LEFT JOIN users u ON u.id = osrv.technician_id
       WHERE osrv.order_id = $1`,
       [id]
     );

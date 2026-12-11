@@ -15,7 +15,7 @@ import { pool } from '../db/pool.js';
 
 export type CommissionBase = 'amount' | 'profit';
 
-/** Порядок ролей в каскаде: сверху вниз, как в ROApp. */
+/** Порядок ролей по умолчанию: сверху вниз, как в ROApp. Переопределяется в app_settings. */
 export const ROLE_ORDER = ['master', 'reception', 'admin'] as const;
 export type CommissionRole = typeof ROLE_ORDER[number];
 
@@ -91,6 +91,19 @@ function roleRule(rules: Rule[], role: CommissionRole, employeeId: number | null
   })[0];
 }
 
+/** Порядок ролей из настроек; при любой проблеме — порядок по умолчанию. */
+async function loadRoleOrder(): Promise<CommissionRole[]> {
+  try {
+    const res = await pool.query("SELECT value FROM app_settings WHERE key = 'commission_role_order'");
+    const value = res.rows[0]?.value;
+    if (Array.isArray(value)) {
+      const order = value.filter((role): role is CommissionRole => (ROLE_ORDER as readonly string[]).includes(String(role)));
+      if (order.length > 0) return order;
+    }
+  } catch { /* таблицы может не быть — работаем по умолчанию */ }
+  return [...ROLE_ORDER];
+}
+
 export async function computeOrderCommissions(orderId: number): Promise<CommissionResult> {
   const orderRes = await pool.query(
     'SELECT id, master_id, created_by, master_commission_pct FROM orders WHERE id = $1',
@@ -121,6 +134,7 @@ export async function computeOrderCommissions(orderId: number): Promise<Commissi
 
   const rulesRes = await pool.query('SELECT * FROM commission_rules');
   const rules = rulesRes.rows as Rule[];
+  const roleOrder = await loadRoleOrder();
 
   const employeeNames = new Map<number, string>();
   const ids = new Set<number>();
@@ -160,7 +174,7 @@ export async function computeOrderCommissions(orderId: number): Promise<Commissi
     const chain: CommissionChainStep[] = [];
     let remaining = base;
 
-    for (const role of ROLE_ORDER) {
+    for (const role of roleOrder) {
       const rule = roleRule(rules, role, roleEmployees[role]);
       if (!rule) continue;
       const percent = Number(rule.percent);

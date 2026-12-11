@@ -38,3 +38,14 @@ export function createCommissionRule(input: CommissionRuleInput) {
 export function deleteCommissionRule(id: number) {
   return request(`/commission-rules/${id}`, { method: 'DELETE' });
 }
+
+export function getCommissionRoleOrder() {
+  return request<{ commission_role_order: string[] | null }>('/settings');
+}
+
+export function updateCommissionRoleOrder(order: string[]) {
+  return request<{ order: string[] }>('/settings/commission-role-order', {
+    method: 'PUT',
+    body: JSON.stringify({ order }),
+  });
+}

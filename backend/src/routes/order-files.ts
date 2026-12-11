@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -13,7 +13,8 @@ orderFilesRouter.use(requireAuth);
 /** Куда складываем файлы. Папка создаётся при первом аплоаде. */
 const UPLOAD_ROOT = path.resolve(process.cwd(), 'uploads', 'orders');
 
-const MAX_BYTES = 700 * 1024; // 1mb JSON-лимит, base64 раздувает на треть
+const MAX_BYTES = 5 * 1024 * 1024; // 5 МБ; JSON-парсер для этого маршрута расширен до 8 МБ
+const largeJson = express.json({ limit: '8mb' });
 
 function safeName(name: string): string {
   return name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120) || 'file';
@@ -36,7 +37,7 @@ orderFilesRouter.get('/:id([0-9]+)/files', async (req, res, next) => {
 });
 
 // POST /orders/:id/files — загрузка (base64 в JSON, без multer)
-orderFilesRouter.post('/:id([0-9]+)/files', requireRole('admin', 'master', 'reception'), async (req, res, next) => {
+orderFilesRouter.post('/:id([0-9]+)/files', largeJson, requireRole('admin', 'master', 'reception'), async (req, res, next) => {
   try {
     const orderId = Number(req.params.id);
     const { name, mime, data } = req.body ?? {};
@@ -44,7 +45,7 @@ orderFilesRouter.post('/:id([0-9]+)/files', requireRole('admin', 'master', 'rece
     if (!/^[A-Za-z0-9+/=]+$/.test(data)) throw new BadRequestError('Некорректная кодировка файла');
 
     const buffer = Buffer.from(data, 'base64');
-    if (buffer.length > MAX_BYTES) throw new BadRequestError('Файл больше 700 КБ');
+    if (buffer.length > MAX_BYTES) throw new BadRequestError('Файл больше 5 МБ');
 
     const orderExists = await pool.query('SELECT id FROM orders WHERE id = $1', [orderId]);
     if (orderExists.rows.length === 0) throw new NotFoundError('Заказ');

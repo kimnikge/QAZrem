@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import {
   getCommissionRules, createCommissionRule, deleteCommissionRule,
+  getCommissionRoleOrder, updateCommissionRoleOrder,
   type CommissionRule, type CommissionRuleInput,
 } from '../api/commissions';
 import { getAllUsers, getServices, getParts } from '../api';
+
+const ROLE_LABELS: Record<string, string> = { master: 'Мастер', reception: 'Приёмщик', admin: 'Админ' };
 
 const SCOPES: Array<{ value: CommissionRuleInput['scope']; label: string }> = [
   { value: 'global', label: 'Все заказы' },
@@ -21,6 +24,7 @@ export function CommissionRulesPage() {
   const [parts, setParts] = useState<Array<{ id: number; name: string }>>([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [roleOrder, setRoleOrder] = useState<string[]>(['master', 'reception', 'admin']);
 
   const [form, setForm] = useState<CommissionRuleInput>({
     scope: 'global', calc_base: 'amount', percent: 40, per_unit: false, priority: 0,
@@ -32,6 +36,8 @@ export function CommissionRulesPage() {
         getCommissionRules(), getAllUsers(), getServices(), getParts(),
       ]);
       setRules(r.rules);
+      const orderRes = await getCommissionRoleOrder().catch(() => null);
+      if (orderRes?.commission_role_order?.length) setRoleOrder(orderRes.commission_role_order);
       setUsers(u.map(x => ({ id: x.id, name: x.name })));
       setServices(s.map(x => ({ id: x.id, name: x.name })));
       setParts(p.map(x => ({ id: x.id, name: x.name })));
@@ -57,6 +63,37 @@ export function CommissionRulesPage() {
     <div>
       <div className="page-header"><h2>Правила комиссий</h2></div>
       {error && <div className="glass-error">⚠ {error}</div>}
+
+      <div className="glass-card">
+        <div className="glass-card-legend">Порядок ролей в каскаде</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {roleOrder.map((role, index) => (
+            <div key={role} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span className="ro-badge">{ROLE_LABELS[role] || role}</span>
+              <button className="btn-icon" disabled={index === 0} title="Выше"
+                onClick={() => {
+                  const next = [...roleOrder];
+                  [next[index - 1], next[index]] = [next[index], next[index - 1]];
+                  setRoleOrder(next);
+                }}>↑</button>
+              <button className="btn-icon" disabled={index === roleOrder.length - 1} title="Ниже"
+                onClick={() => {
+                  const next = [...roleOrder];
+                  [next[index + 1], next[index]] = [next[index], next[index + 1]];
+                  setRoleOrder(next);
+                }}>↓</button>
+              {index < roleOrder.length - 1 && <span style={{ color: 'var(--text-muted)' }}>→</span>}
+            </div>
+          ))}
+          <button className="btn-secondary" style={{ marginLeft: 12 }}
+            onClick={async () => { await updateCommissionRoleOrder(roleOrder); }}>
+            Сохранить порядок
+          </button>
+        </div>
+        <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>
+          Каждая роль берёт процент от остатка базы после предыдущих ролей.
+        </div>
+      </div>
 
       <div className="glass-card">
         <div className="glass-card-legend">Новое правило</div>

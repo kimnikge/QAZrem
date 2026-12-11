@@ -61,6 +61,8 @@ app.use(cors({ origin: env.API_CORS_ORIGIN }));
 app.use(morgan('short'));
 
 // Ограничение body (1 MB максимум)
+// Файлы заказа приходят base64 и могут быть крупнее общего лимита — разбираем их раньше.
+app.use('/orders/:id/files', express.json({ limit: '8mb' }));
 app.use(express.json({ limit: '1mb' }));
 
 // Rate limiting на login (макс 10 попыток в минуту)

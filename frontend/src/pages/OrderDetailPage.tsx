@@ -277,7 +277,7 @@ export function OrderDetailPage() {
                     onChange={async (e) => {
                       const file = e.target.files?.[0];
                       if (!file) return;
-                      if (file.size > 700 * 1024) { setError('Файл больше 700 КБ'); return; }
+                      if (file.size > 5 * 1024 * 1024) { setError('Файл больше 5 МБ'); return; }
                       setUploading(true);
                       try {
                         const data = await new Promise<string>((resolve, reject) => {
@@ -301,14 +301,20 @@ export function OrderDetailPage() {
                   {uploading && <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Загружаю…</span>}
                 </div>
                 {files.length === 0 ? (
-                  <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>Файлов нет. До 700 КБ на файл.</div>
+                  <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>Файлов нет. До 5 МБ на файл.</div>
                 ) : (
                   <table className="ro-table" style={{ fontSize: 13 }}>
                     <thead><tr><th>Файл</th><th>Размер</th><th>Кто</th><th>Когда</th><th /></tr></thead>
                     <tbody>
                       {files.map(f => (
                         <tr key={f.id}>
-                          <td><a href={orderFileUrl(Number(id), f.id)} target="_blank" rel="noreferrer">{f.file_name}</a></td>
+                          <td style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            {f.mime_type.startsWith('image/') && (
+                              <img src={orderFileUrl(Number(id), f.id)} alt={f.file_name}
+                                style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--border)' }} />
+                            )}
+                            <a href={orderFileUrl(Number(id), f.id)} target="_blank" rel="noreferrer">{f.file_name}</a>
+                          </td>
                           <td>{Math.round(f.size_bytes / 1024)} КБ</td>
                           <td>{f.uploaded_by_name || '—'}</td>
                           <td>{new Date(f.created_at).toLocaleDateString('ru-RU')}</td>

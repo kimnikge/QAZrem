@@ -81,7 +81,7 @@ export type CreateOrderInput = {
   estimated_cost?: number;
   discount?: number;
   parts?: Array<{ part_id: number; quantity: number; location_id?: number }>;
-  services?: Array<{ service_id: number; quantity?: number; technician_id?: number | null }>;
+  services?: Array<{ service_id?: number; name?: string; price?: number; quantity?: number; technician_id?: number | null }>;
   group_id?: number;
   location_id?: number;
   password?: string;

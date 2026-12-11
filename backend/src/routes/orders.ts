@@ -50,9 +50,14 @@ const orderPartSchema = z.object({
 });
 
 const orderServiceSchema = z.object({
-  service_id: z.number().int().positive(),
+  service_id: z.number().int().positive().optional(),
+  /** Разовая услуга: название и цена, в справочник не попадает. */
+  name: z.string().min(2).optional(),
+  price: z.number().min(0).optional(),
   quantity: z.number().int().positive().default(1),
   technician_id: z.number().int().positive().nullable().optional(),
+}).refine(v => v.service_id !== undefined || v.name !== undefined, {
+  message: 'Нужен service_id либо name разовой услуги',
 });
 
 // Общие поля заказа — один раз, чтобы не дублировать в двух схемах создания
@@ -873,10 +878,12 @@ ordersRouter.delete('/:id([0-9]+)/reserve/:reservationId([0-9]+)', requireRole('
 ordersRouter.post('/:id([0-9]+)/services', requireRole('admin', 'master', 'reception'), async (req, res, next) => {
   try {
     const orderId = parseInt(req.params.id);
-    const { service_id, quantity } = z.object({
-      service_id: z.number().int().positive(),
-      quantity: z.number().int().positive().default(1)
-    }).parse(req.body);
+    const { service_id, quantity, name, price: adhocPrice } = z.object({
+      service_id: z.number().int().positive().optional(),
+      name: z.string().min(2).optional(),
+      price: z.number().min(0).optional(),
+      quantity: z.number().int().positive().default(1),
+    }).refine(v => v.service_id !== undefined || v.name !== undefined, { message: 'Нужен service_id либо name' }).parse(req.body);
 
     const costBefore = Math.round(Number((await pool.query('SELECT cost FROM orders WHERE id = $1', [orderId])).rows[0]?.cost ?? 0));
 
@@ -891,8 +898,19 @@ ordersRouter.post('/:id([0-9]+)/services', requireRole('admin', 'master', 'recep
       if (order.rows.length === 0) throw new NotFoundError('Заказ');
       if (order.rows[0].is_final) throw new BadRequestError('Нельзя добавить услугу в завершённый заказ');
 
+      // Разовая услуга — создаём скрытую запись в справочнике
+      let resolvedId = service_id;
+      if (resolvedId === undefined && name) {
+        const inserted = await dbClient.query(
+          `INSERT INTO services (name, price, master_commission_pct, is_temporary)
+           VALUES ($1, $2, 0, TRUE) RETURNING id`,
+          [name, Number(adhocPrice ?? 0)],
+        );
+        resolvedId = inserted.rows[0].id;
+      }
+
       // Найти услугу
-      const svc = await dbClient.query('SELECT * FROM services WHERE id = $1', [service_id]);
+      const svc = await dbClient.query('SELECT * FROM services WHERE id = $1', [resolvedId]);
       if (svc.rows.length === 0) throw new NotFoundError('Услуга');
 
       const { price, master_commission_pct } = svc.rows[0];
@@ -900,7 +918,7 @@ ordersRouter.post('/:id([0-9]+)/services', requireRole('admin', 'master', 'recep
       const result = await dbClient.query(
         `INSERT INTO order_services (order_id, service_id, quantity, price_at_moment, master_commission_pct_at_moment)
          VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-        [orderId, service_id, quantity, price, master_commission_pct]
+        [orderId, resolvedId, quantity, price, master_commission_pct]
       );
 
       // Пересчитать стоимость заказа

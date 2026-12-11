@@ -11,7 +11,7 @@ servicesRouter.use(requireAuth);
 servicesRouter.get('/', async (_req, res, next) => {
   try {
     const result = await pool.query(
-      'SELECT * FROM services ORDER BY name'
+      'SELECT * FROM services WHERE is_temporary = FALSE ORDER BY name'
     );
     res.json(result.rows);
   } catch (error) {

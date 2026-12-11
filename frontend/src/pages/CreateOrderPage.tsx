@@ -31,7 +31,7 @@ export function CreateOrderPage() {
   const [form, setForm] = useState<CreateOrderInput>({ ...EMPTY_FORM, client: { ...EMPTY_FORM.client }, device: { ...EMPTY_FORM.device } });
   const [error, setError] = useState('');
   const [selectedParts, setSelectedParts] = useState<Array<{ part_id: number; quantity: number; name: string; sku: string; selling_price: string; location_id: number }>>([]);
-  const [selectedServices, setSelectedServices] = useState<Array<{ service_id: number; quantity: number; name: string; price: string; technician_id?: number | null }>>([]);
+  const [selectedServices, setSelectedServices] = useState<Array<{ service_id?: number; quantity: number; name: string; price: string; technician_id?: number | null; custom?: boolean }>>([]);
 
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -98,7 +98,9 @@ export function CreateOrderPage() {
         priority: (form.priority as 'normal' | 'urgent' | 'critical') || undefined,
         source: form.source,
         parts: selectedParts.length > 0 ? selectedParts.map(p => ({ part_id: p.part_id, quantity: p.quantity, location_id: p.location_id || undefined })) : undefined,
-        services: selectedServices.length > 0 ? selectedServices.map(s => ({ service_id: s.service_id, quantity: s.quantity, technician_id: s.technician_id ?? null })) : undefined,
+        services: selectedServices.length > 0 ? selectedServices.map(s => (s.custom || s.service_id === undefined
+          ? { name: s.name, price: Number(s.price), quantity: s.quantity, technician_id: s.technician_id ?? null }
+          : { service_id: s.service_id, quantity: s.quantity, technician_id: s.technician_id ?? null })) : undefined,
         group_id: form.group_id || undefined,
         location_id: form.location_id || undefined,
         password: form.password || undefined,

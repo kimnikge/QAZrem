@@ -559,20 +559,36 @@ async function consumeReservations(
 async function assignServices(
   client: PoolClient,
   orderId: number,
-  services: Array<{ service_id: number; quantity: number; technician_id?: number | null }>,
+  services: Array<{ service_id?: number; name?: string; price?: number; quantity: number; technician_id?: number | null }>,
 ): Promise<void> {
   for (const svc of services) {
+    let resolvedId = svc.service_id;
+    let resolvedPrice = Number(svc.price ?? 0);
+    let resolvedCommission = 0;
+
+    // Разовая услуга: пишем в справочник с флагом is_temporary — она не появится в списке услуг.
+    if (resolvedId === undefined && svc.name) {
+      const inserted = await client.query(
+        `INSERT INTO services (name, price, master_commission_pct, is_temporary)
+         VALUES ($1, $2, 0, TRUE) RETURNING id`,
+        [svc.name, resolvedPrice],
+      );
+      resolvedId = inserted.rows[0].id;
+    }
+
     const svcResult = await client.query(
       'SELECT price, master_commission_pct FROM services WHERE id = $1',
-      [svc.service_id],
+      [resolvedId],
     );
-    if (svcResult.rows.length === 0) throw new NotFoundError(`Услуга с id=${svc.service_id}`);
+    if (svcResult.rows.length === 0) throw new NotFoundError(`Услуга с id=${resolvedId}`);
+    resolvedPrice = Number(svcResult.rows[0].price);
+    resolvedCommission = Number(svcResult.rows[0].master_commission_pct);
 
     await client.query(
       `INSERT INTO order_services (order_id, service_id, quantity, price_at_moment, master_commission_pct_at_moment, technician_id)
        VALUES ($1, $2, $3, $4, $5, $6)`,
-      [orderId, svc.service_id, svc.quantity || 1,
-       Number(svcResult.rows[0].price), Number(svcResult.rows[0].master_commission_pct),
+      [orderId, resolvedId, svc.quantity || 1,
+       resolvedPrice, resolvedCommission,
        svc.technician_id ?? null],
     );
   }

@@ -13,7 +13,7 @@ type SelectedPart = {
   location_id: number;
 };
 
-type SelectedService = { service_id: number; quantity: number; name: string; price: string; technician_id?: number | null };
+type SelectedService = { service_id?: number; quantity: number; name: string; price: string; technician_id?: number | null; custom?: boolean };
 
 interface Props {
   selectedParts: SelectedPart[];
@@ -134,8 +134,20 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
     onPartsChange(selectedParts.filter((p) => p.part_id !== partId));
   }
 
-  function removeService(serviceId: number) {
-    onServicesChange(selectedServices.filter((s) => s.service_id !== serviceId));
+  function removeService(target: number | string) {
+    onServicesChange(selectedServices.filter((s) => (typeof target === 'number' ? s.service_id !== target : s.name !== target)));
+  }
+
+  /** Разовые услуги: попадают в заказ, но не в справочник. */
+  function addAdhocService() {
+    const name = newName.trim();
+    const price = Number(newPrice);
+    if (name.length < 2 || !Number.isFinite(price) || price < 0) {
+      setCreateError('Укажите название и цену');
+      return;
+    }
+    onServicesChange([...selectedServices, { quantity: 1, name, price: String(price), custom: true }]);
+    setNewOpen(null); setNewName(''); setNewPrice(''); setCreateError('');
   }
 
   function updatePartQty(partId: number, qty: number) {
@@ -147,13 +159,17 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
     onPartsChange(selectedParts.map((p) => p.part_id === partId ? { ...p, location_id: locationId } : p));
   }
 
-  function updateServiceTechnician(serviceId: number, technicianId: number | null) {
-    onServicesChange(selectedServices.map((s) => s.service_id === serviceId ? { ...s, technician_id: technicianId } : s));
+  function updateServiceTechnician(target: number | string, technicianId: number | null) {
+    onServicesChange(selectedServices.map((s) => (
+      (typeof target === 'number' ? s.service_id === target : s.name === target) ? { ...s, technician_id: technicianId } : s
+    )));
   }
 
-  function updateServiceQty(serviceId: number, qty: number) {
+  function updateServiceQty(target: number | string, qty: number) {
     if (qty < 1) return;
-    onServicesChange(selectedServices.map((s) => s.service_id === serviceId ? { ...s, quantity: qty } : s));
+    onServicesChange(selectedServices.map((s) => (
+      (typeof target === 'number' ? s.service_id === target : s.name === target) ? { ...s, quantity: qty } : s
+    )));
   }
 
   const partsTotal = selectedParts.reduce((sum, p) => sum + Number(p.selling_price) * p.quantity, 0);
@@ -229,6 +245,12 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
                 <button type="button" className="glass-btn glass-btn-primary" style={{ fontSize: 12 }} disabled={creating} onClick={handleCreateService}>
                   {creating ? 'Создаю…' : 'Создать и добавить'}
                 </button>
+                <button type="button" className="glass-btn glass-btn-secondary" style={{ fontSize: 12 }} onClick={addAdhocService}>
+                  Добавить как разовую
+                </button>
+                <span style={{ fontSize: 11, color: 'var(--text-muted)', alignSelf: 'center' }}>
+                  разовая не попадёт в справочник
+                </span>
               </div>
             </div>
           )}
@@ -326,13 +348,13 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
       {selectedServices.length > 0 && (
         <div>
           {selectedServices.map((s) => (
-            <div key={`svc-${s.service_id}`} className="glass-part-row" style={{ marginTop: 4 }}>
+            <div key={`svc-${s.service_id ?? s.name}`} className="glass-part-row" style={{ marginTop: 4 }}>
               <Wrench size={12} style={{ color: '#f59e0b', flexShrink: 0 }} />
               <span style={{ flex: 1 }}>{s.name}</span>
               <span style={{ fontWeight: 500 }}>{Number(s.price)} ₸</span>
               <select
                 value={s.technician_id ?? ''}
-                onChange={(e) => updateServiceTechnician(s.service_id, e.target.value ? Number(e.target.value) : null)}
+                onChange={(e) => updateServiceTechnician(s.service_id ?? s.name, e.target.value ? Number(e.target.value) : null)}
                 title="Техник по строке"
                 style={{ padding: '5px 6px', border: '1px solid rgba(0,0,0,0.1)', borderRadius: 8, fontSize: 11, background: 'var(--card-bg)', maxWidth: 130 }}
               >
@@ -343,11 +365,11 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
                 type="number"
                 min={1}
                 value={s.quantity}
-                onChange={(e) => updateServiceQty(s.service_id, Number(e.target.value))}
+                onChange={(e) => updateServiceQty(s.service_id ?? s.name, Number(e.target.value))}
                 style={{ width: 56, padding: '6px 8px', border: '1px solid rgba(0,0,0,0.1)', borderRadius: 8, fontSize: 13, textAlign: 'center' }}
               />
               <span style={{ fontWeight: 600 }}>{Number(s.price) * s.quantity} ₸</span>
-              <button type="button" onClick={() => removeService(s.service_id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ea4335', padding: 4 }}>
+              <button type="button" onClick={() => removeService(s.service_id ?? s.name)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ea4335', padding: 4 }}>
                 <Trash2 size={14} />
               </button>
             </div>

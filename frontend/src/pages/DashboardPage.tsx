@@ -166,11 +166,6 @@ export function DashboardPage() {
   return (
     <div className={`ro-dashboard${compact ? ' compact' : ''}`}>
       <OrderSummary orders={orders} currentUserId={user?.id} currentUserRole={user?.role} />
-      <div className="ro-stats">{statCards.map(c => (
-        <div key={c.label} className="ro-stat-card" style={{ '--stat-color': c.color } as React.CSSProperties}>
-          <span className="ro-stat-value">{c.value}</span><span className="ro-stat-label">{c.label}</span>
-        </div>))}</div>
-
       <div className="ro-tabs">{tabs.map(t => (
         <button key={t.key} className={`ro-tab${tab === t.key ? ' active' : ''}`} onClick={() => setTab(t.key)}>
           {t.label}{t.count > 0 && <span className="ro-tab-count">{t.count}</span>}

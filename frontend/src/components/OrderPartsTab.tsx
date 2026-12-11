@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Trash2, Wrench, Package, Plus } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Trash2, Wrench, Package, X } from 'lucide-react';
 import { getParts, getServices, createService, createPart, type Part, type Service } from '../api';
+import { getCategoryTree, type CategoryTree } from '../api/warehouse';
 import type { Location } from '../api/locations';
-import { SearchSelect } from './SearchSelect';
 
 type SelectedPart = {
   part_id: number;
@@ -27,11 +27,19 @@ interface Props {
   masters?: Array<{ id: number; name: string }>;
 }
 
+type PickerTab = 'all' | 'service' | 'part' | 'bundle';
+
 export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, onServicesChange, locations = [], masterName, masters = [] }: Props) {
   const [allParts, setAllParts] = useState<Part[]>([]);
   const [allServices, setAllServices] = useState<Service[]>([]);
+  const [categories, setCategories] = useState<CategoryTree[]>([]);
   const [loading, setLoading] = useState(false);
-  const [picker, setPicker] = useState<'part' | 'service' | null>(null);
+
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerTab, setPickerTab] = useState<PickerTab>('all');
+  const [pickerCategory, setPickerCategory] = useState<number | null>(null);
+  const [pickerQuery, setPickerQuery] = useState('');
+
   const [newOpen, setNewOpen] = useState<'part' | 'service' | null>(null);
   const [newName, setNewName] = useState('');
   const [newPrice, setNewPrice] = useState('');
@@ -40,13 +48,53 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
 
+  useEffect(() => {
+    setLoading(true);
+    Promise.all([
+      getParts().then(setAllParts).catch(() => {}),
+      getServices().then(setAllServices).catch(() => {}),
+      getCategoryTree().then(setCategories).catch(() => {}),
+    ]).finally(() => setLoading(false));
+  }, []);
+
+  // ── добавление в заказ ──────────────────────────────────
+  function addPart(partId: number) {
+    const part = allParts.find((p) => p.id === partId);
+    if (!part || part.quantity < 1) return;
+    const existing = selectedParts.find((p) => p.part_id === part.id);
+    if (existing) {
+      onPartsChange(selectedParts.map((p) => p.part_id === part.id ? { ...p, quantity: p.quantity + 1 } : p));
+    } else {
+      onPartsChange([...selectedParts, {
+        part_id: part.id, quantity: 1, name: part.name, sku: part.sku,
+        selling_price: part.selling_price, location_id: locations[0]?.id ?? 0,
+      }]);
+    }
+  }
+
+  function addService(serviceId: number) {
+    const svc = allServices.find((s) => s.id === serviceId);
+    if (!svc) return;
+    const existing = selectedServices.find((s) => s.service_id === svc.id);
+    if (existing) {
+      onServicesChange(selectedServices.map((s) => s.service_id === svc.id ? { ...s, quantity: s.quantity + 1 } : s));
+    } else {
+      onServicesChange([...selectedServices, { service_id: svc.id, quantity: 1, name: svc.name, price: svc.price }]);
+    }
+  }
+
+  function addAdhocService() {
+    const name = newName.trim();
+    const price = Number(newPrice);
+    if (name.length < 2 || !Number.isFinite(price) || price < 0) { setCreateError('Укажите название и цену'); return; }
+    onServicesChange([...selectedServices, { quantity: 1, name, price: String(price), custom: true }]);
+    setNewOpen(null); setNewName(''); setNewPrice(''); setCreateError('');
+  }
+
   async function handleCreateService() {
     const name = newName.trim();
     const price = Number(newPrice);
-    if (name.length < 2 || !Number.isFinite(price) || price < 0) {
-      setCreateError('Укажите название и цену');
-      return;
-    }
+    if (name.length < 2 || !Number.isFinite(price) || price < 0) { setCreateError('Укажите название и цену'); return; }
     setCreating(true); setCreateError('');
     try {
       const created = await createService({ name, price, master_commission_pct: 0 });
@@ -63,22 +111,15 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
     const name = newName.trim();
     const sell = Number(newPrice);
     const buy = Number(newCost) || 0;
-    if (name.length < 2 || !Number.isFinite(sell) || sell < 0) {
-      setCreateError('Укажите название и цену продажи');
-      return;
-    }
+    if (name.length < 2 || !Number.isFinite(sell) || sell < 0) { setCreateError('Укажите название и цену продажи'); return; }
     setCreating(true); setCreateError('');
     try {
       const created = await createPart({ name, sku: newSku.trim() || undefined, purchase_price: buy, selling_price: sell, quantity: 0 });
       const fresh = await getParts().catch(() => null);
       if (fresh) setAllParts(fresh);
       onPartsChange([...selectedParts, {
-        part_id: created.id,
-        quantity: 1,
-        name: created.name,
-        sku: created.sku,
-        selling_price: String(created.selling_price),
-        location_id: locations[0]?.id ?? 0,
+        part_id: created.id, quantity: 1, name: created.name, sku: created.sku,
+        selling_price: String(created.selling_price), location_id: locations[0]?.id ?? 0,
       }]);
       setNewOpen(null); setNewName(''); setNewPrice(''); setNewCost(''); setNewSku('');
     } catch (err) {
@@ -86,95 +127,54 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
     } finally { setCreating(false); }
   }
 
-  useEffect(() => {
-    setLoading(true);
-    Promise.all([
-      getParts().then(setAllParts).catch(() => {}),
-      getServices().then(setAllServices).catch(() => {}),
-    ]).finally(() => setLoading(false));
-  }, []);
-
-  function addPart(partId: number) {
-    const part = allParts.find((p) => p.id === partId);
-    if (!part) return;
-    const existing = selectedParts.find((p) => p.part_id === part.id);
-    if (existing) {
-      onPartsChange(selectedParts.map((p) => p.part_id === part.id ? { ...p, quantity: p.quantity + 1 } : p));
-    } else {
-      onPartsChange([...selectedParts, {
-        part_id: part.id,
-        quantity: 1,
-        name: part.name,
-        sku: part.sku,
-        selling_price: part.selling_price,
-        location_id: locations[0]?.id ?? 0,
-      }]);
-    }
-    setPicker(null);
-  }
-
-  function addService(serviceId: number) {
-    const svc = allServices.find((s) => s.id === serviceId);
-    if (!svc) return;
-    const existing = selectedServices.find((s) => s.service_id === svc.id);
-    if (existing) {
-      onServicesChange(selectedServices.map((s) => s.service_id === svc.id ? { ...s, quantity: s.quantity + 1 } : s));
-    } else {
-      onServicesChange([...selectedServices, {
-        service_id: svc.id,
-        quantity: 1,
-        name: svc.name,
-        price: svc.price,
-      }]);
-    }
-    setPicker(null);
-  }
-
-  function removePart(partId: number) {
-    onPartsChange(selectedParts.filter((p) => p.part_id !== partId));
-  }
-
+  // ── правки строк ────────────────────────────────────────
+  function removePart(partId: number) { onPartsChange(selectedParts.filter((p) => p.part_id !== partId)); }
   function removeService(target: number | string) {
     onServicesChange(selectedServices.filter((s) => (typeof target === 'number' ? s.service_id !== target : s.name !== target)));
   }
-
-  /** Разовые услуги: попадают в заказ, но не в справочник. */
-  function addAdhocService() {
-    const name = newName.trim();
-    const price = Number(newPrice);
-    if (name.length < 2 || !Number.isFinite(price) || price < 0) {
-      setCreateError('Укажите название и цену');
-      return;
-    }
-    onServicesChange([...selectedServices, { quantity: 1, name, price: String(price), custom: true }]);
-    setNewOpen(null); setNewName(''); setNewPrice(''); setCreateError('');
-  }
-
   function updatePartQty(partId: number, qty: number) {
     if (qty < 1) return;
     onPartsChange(selectedParts.map((p) => p.part_id === partId ? { ...p, quantity: qty } : p));
   }
-
   function updatePartLocation(partId: number, locationId: number) {
     onPartsChange(selectedParts.map((p) => p.part_id === partId ? { ...p, location_id: locationId } : p));
   }
-
-  function updateServiceTechnician(target: number | string, technicianId: number | null) {
-    onServicesChange(selectedServices.map((s) => (
-      (typeof target === 'number' ? s.service_id === target : s.name === target) ? { ...s, technician_id: technicianId } : s
-    )));
-  }
-
   function updateServiceQty(target: number | string, qty: number) {
     if (qty < 1) return;
-    onServicesChange(selectedServices.map((s) => (
-      (typeof target === 'number' ? s.service_id === target : s.name === target) ? { ...s, quantity: qty } : s
-    )));
+    onServicesChange(selectedServices.map((s) => ((typeof target === 'number' ? s.service_id === target : s.name === target) ? { ...s, quantity: qty } : s)));
+  }
+  function updateServiceTechnician(target: number | string, technicianId: number | null) {
+    onServicesChange(selectedServices.map((s) => ((typeof target === 'number' ? s.service_id === target : s.name === target) ? { ...s, technician_id: technicianId } : s)));
   }
 
   const partsTotal = selectedParts.reduce((sum, p) => sum + Number(p.selling_price) * p.quantity, 0);
   const servicesTotal = selectedServices.reduce((sum, s) => sum + Number(s.price) * s.quantity, 0);
   const total = partsTotal + servicesTotal;
+
+  // ── каталог: список под текущую вкладку и категорию ─────
+  const q = pickerQuery.trim().toLowerCase();
+  const showServices = pickerTab === 'all' || pickerTab === 'service';
+  const showParts = pickerTab === 'all' || pickerTab === 'part';
+
+  const serviceOptions = useMemo(() => (showServices ? allServices.filter(s => !q || s.name.toLowerCase().includes(q)) : []), [allServices, showServices, q]);
+  const partOptions = useMemo(() => (showParts
+    ? allParts.filter(p => (pickerCategory === null || p.category_id === pickerCategory) && (!q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q)))
+    : []), [allParts, showParts, pickerCategory, q]);
+
+  const categoryFlat = useMemo(() => {
+    const byParent = new Map<number | null, CategoryTree[]>();
+    for (const c of categories) {
+      const list = byParent.get(c.parent_id) ?? [];
+      list.push(c);
+      byParent.set(c.parent_id, list);
+    }
+    const out: CategoryTree[] = [];
+    const walk = (parent: number | null) => {
+      for (const c of byParent.get(parent) ?? []) { out.push(c); walk(c.id); }
+    };
+    walk(null);
+    return out;
+  }, [categories]);
 
   if (loading) return <div className="glass-empty">Загрузка...</div>;
 
@@ -183,121 +183,114 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
         <div>
           <div className="glass-card-legend" style={{ margin: 0 }}>Работы и товары</div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
-            Техник: {masterName || 'не назначен'}
-          </div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>Техник: {masterName || 'не назначен'}</div>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="glass-btn glass-btn-secondary"
-            onClick={() => setPicker(picker === 'service' ? null : 'service')}
-            style={{ fontSize: 13 }}
-          >
-            <Wrench size={14} /> Добавить услугу
-          </button>
-          <button
-            type="button"
-            className="glass-btn glass-btn-secondary"
-            onClick={() => setPicker(picker === 'part' ? null : 'part')}
-            style={{ fontSize: 13 }}
-          >
-            <Package size={14} /> Добавить запчасть
-          </button>
-        </div>
+        <button type="button" className="glass-btn glass-btn-secondary" style={{ fontSize: 13 }}
+          onClick={() => setPickerOpen(true)}>
+          <Wrench size={14} /> Добавить позицию
+        </button>
       </div>
 
-      {picker === 'service' && (
-        <div style={{ background: 'var(--bg)', borderRadius: 10, padding: 12, marginBottom: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-            <label className="glass-label" style={{ margin: 0 }}>Выберите услугу</label>
-            <button type="button" className="glass-btn glass-btn-secondary" style={{ fontSize: 12, padding: '4px 10px' }}
-              onClick={() => { setNewOpen(newOpen === 'service' ? null : 'service'); setCreateError(''); }}>
+      {pickerOpen && (
+        <div className="catalog-picker">
+          <div className="catalog-picker-head">
+            <input className="glass-input" autoFocus placeholder="Наименование, артикул или код…"
+              value={pickerQuery} onChange={e => setPickerQuery(e.target.value)} />
+            <button type="button" className="icon-btn" onClick={() => { setPickerOpen(false); setNewOpen(null); }}><X size={16} /></button>
+          </div>
+
+          <div className="catalog-picker-tabs">
+            {([['all', 'Все позиции'], ['service', 'Услуги'], ['part', 'Товары'], ['bundle', 'Наборы']] as const).map(([key, label]) => (
+              <button key={key} type="button" className={pickerTab === key ? 'active' : ''}
+                onClick={() => { setPickerTab(key); setPickerCategory(null); }}>{label}</button>
+            ))}
+          </div>
+
+          <div className="catalog-picker-body">
+            {pickerTab !== 'service' && pickerTab !== 'bundle' && (
+              <div className="catalog-picker-cats">
+                <button type="button" className={pickerCategory === null ? 'active' : ''} onClick={() => setPickerCategory(null)}>
+                  Все товары
+                </button>
+                {categoryFlat.map(c => (
+                  <button key={c.id} type="button" style={{ paddingLeft: 8 + c.depth * 10 }}
+                    className={pickerCategory === c.id ? 'active' : ''} onClick={() => setPickerCategory(c.id)}>
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="catalog-picker-list">
+              {serviceOptions.map(s => (
+                <button key={'s' + s.id} type="button" className="catalog-picker-item" onClick={() => addService(s.id)}>
+                  <Wrench size={13} style={{ color: 'var(--primary)' }} />
+                  <span style={{ flex: 1 }}>{s.name}</span>
+                  <span style={{ color: 'var(--text-muted)' }}>{Number(s.price)} ₸</span>
+                </button>
+              ))}
+              {partOptions.map(p => (
+                <button key={'p' + p.id} type="button" className="catalog-picker-item"
+                  disabled={p.quantity < 1} onClick={() => addPart(p.id)}>
+                  <Package size={13} style={{ color: '#f59e0b' }} />
+                  <span style={{ flex: 1 }}>{p.name} <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>{p.sku}</span></span>
+                  <span style={{ color: 'var(--text-muted)' }}>{Number(p.selling_price)} ₸ · ост. {p.quantity}</span>
+                </button>
+              ))}
+              {pickerTab === 'bundle' && (
+                <div style={{ color: 'var(--text-muted)', fontSize: 13, padding: 12 }}>
+                  Наборов нет — эта сущность пока не реализована.
+                </div>
+              )}
+              {serviceOptions.length + partOptions.length === 0 && pickerTab !== 'bundle' && (
+                <div style={{ color: 'var(--text-muted)', fontSize: 13, padding: 12 }}>Ничего не найдено</div>
+              )}
+            </div>
+          </div>
+
+          <div className="catalog-picker-foot">
+            <button type="button" className="glass-btn glass-btn-secondary" style={{ fontSize: 12 }}
+              onClick={() => { setNewOpen(newOpen === 'service' ? null : 'service'); setCreateError(''); setPickerTab('service'); }}>
               + Новая услуга
             </button>
-          </div>
-          <SearchSelect
-            options={allServices.map((s) => ({
-              value: s.id,
-              label: s.name,
-              meta: `${Number(s.price)} ₸${s.master_commission_pct > 0 ? ` · мастеру ${s.master_commission_pct}%` : ''}`,
-            }))}
-            placeholder="— Выберите услугу —"
-            searchPlaceholder="Поиск услуги..."
-            defaultOpen
-            onSelect={addService}
-          />
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <button type="button" className="glass-btn glass-btn-ghost" onClick={() => setPicker(null)} style={{ fontSize: 12 }}>
-              Отмена
+            <button type="button" className="glass-btn glass-btn-secondary" style={{ fontSize: 12 }}
+              onClick={() => { setNewOpen(newOpen === 'part' ? null : 'part'); setCreateError(''); setPickerTab('part'); }}>
+              + Новая запчасть
+            </button>
+            <button type="button" className="glass-btn glass-btn-ghost" style={{ fontSize: 12 }} onClick={() => setPickerOpen(false)}>
+              Закрыть
             </button>
           </div>
 
-          {newOpen === 'service' && (
-            <div style={{ marginTop: 8, padding: 10, border: '1px solid var(--border)', borderRadius: 8 }}>
-              <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Новая услуга</div>
+          {newOpen !== null && (
+            <div className="catalog-picker-create">
+              <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
+                {newOpen === 'service' ? 'Новая услуга' : 'Новая запчасть'}
+              </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <input className="glass-input" placeholder="Название *" value={newName} onChange={e => setNewName(e.target.value)} style={{ flex: 2, minWidth: 160 }} />
+                {newOpen === 'part' && (
+                  <input className="glass-input" placeholder="Артикул" value={newSku} onChange={e => setNewSku(e.target.value)} style={{ flex: 1, minWidth: 100 }} />
+                )}
+                {newOpen === 'part' && (
+                  <input className="glass-input" type="number" placeholder="Закупка, ₸" value={newCost} onChange={e => setNewCost(e.target.value)} style={{ flex: 1, minWidth: 100 }} />
+                )}
                 <input className="glass-input" type="number" placeholder="Цена, ₸ *" value={newPrice} onChange={e => setNewPrice(e.target.value)} style={{ flex: 1, minWidth: 100 }} />
               </div>
               {createError && <div style={{ color: 'var(--danger)', fontSize: 12, marginTop: 6 }}>{createError}</div>}
-              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                <button type="button" className="glass-btn glass-btn-primary" style={{ fontSize: 12 }} disabled={creating} onClick={handleCreateService}>
+              <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center' }}>
+                <button type="button" className="glass-btn glass-btn-primary" style={{ fontSize: 12 }} disabled={creating}
+                  onClick={newOpen === 'service' ? handleCreateService : handleCreatePart}>
                   {creating ? 'Создаю…' : 'Создать и добавить'}
                 </button>
-                <button type="button" className="glass-btn glass-btn-secondary" style={{ fontSize: 12 }} onClick={addAdhocService}>
-                  Добавить как разовую
-                </button>
-                <span style={{ fontSize: 11, color: 'var(--text-muted)', alignSelf: 'center' }}>
-                  разовая не попадёт в справочник
+                {newOpen === 'service' && (
+                  <button type="button" className="glass-btn glass-btn-secondary" style={{ fontSize: 12 }} onClick={addAdhocService}>
+                    Добавить как разовую
+                  </button>
+                )}
+                <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                  {newOpen === 'service' ? 'разовая не попадёт в справочник' : ''}
                 </span>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {picker === 'part' && (
-        <div style={{ background: 'var(--bg)', borderRadius: 10, padding: 12, marginBottom: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-            <label className="glass-label" style={{ margin: 0 }}>Выберите запчасть</label>
-            <button type="button" className="glass-btn glass-btn-secondary" style={{ fontSize: 12, padding: '4px 10px' }}
-              onClick={() => { setNewOpen(newOpen === 'part' ? null : 'part'); setCreateError(''); }}>
-              + Новая запчасть
-            </button>
-          </div>
-          <SearchSelect
-            options={allParts.map((p) => ({
-              value: p.id,
-              label: `${p.name} (${p.sku})`,
-              meta: `${Number(p.selling_price)} ₸ · ост. ${p.quantity}`,
-              disabled: p.quantity < 1,
-            }))}
-            placeholder="— Выберите запчасть —"
-            searchPlaceholder="Поиск по названию, артикулу..."
-            defaultOpen
-            onSelect={addPart}
-          />
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <button type="button" className="glass-btn glass-btn-ghost" onClick={() => setPicker(null)} style={{ fontSize: 12 }}>
-              Отмена
-            </button>
-          </div>
-
-          {newOpen === 'part' && (
-            <div style={{ marginTop: 8, padding: 10, border: '1px solid var(--border)', borderRadius: 8 }}>
-              <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Новая запчасть</div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <input className="glass-input" placeholder="Название *" value={newName} onChange={e => setNewName(e.target.value)} style={{ flex: 2, minWidth: 160 }} />
-                <input className="glass-input" placeholder="Артикул" value={newSku} onChange={e => setNewSku(e.target.value)} style={{ flex: 1, minWidth: 100 }} />
-                <input className="glass-input" type="number" placeholder="Закупка, ₸" value={newCost} onChange={e => setNewCost(e.target.value)} style={{ flex: 1, minWidth: 100 }} />
-                <input className="glass-input" type="number" placeholder="Продажа, ₸ *" value={newPrice} onChange={e => setNewPrice(e.target.value)} style={{ flex: 1, minWidth: 100 }} />
-              </div>
-              {createError && <div style={{ color: 'var(--danger)', fontSize: 12, marginTop: 6 }}>{createError}</div>}
-              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                <button type="button" className="glass-btn glass-btn-primary" style={{ fontSize: 12 }} disabled={creating} onClick={handleCreatePart}>
-                  {creating ? 'Создаю…' : 'Создать и добавить'}
-                </button>
               </div>
             </div>
           )}
@@ -314,72 +307,46 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
         </div>
       )}
 
-      {selectedParts.length > 0 && (
-        <div style={{ marginBottom: selectedServices.length > 0 ? 10 : 0 }}>
-          {selectedParts.map((p) => (
-            <div key={`part-${p.part_id}`} className="glass-part-row">
-              <Package size={12} style={{ color: 'var(--primary)', flexShrink: 0 }} />
-              <span style={{ flex: 1 }}>{p.name} <span style={{ color: '#9aa0a6', fontSize: 12 }}>{p.sku}</span></span>
-              <span style={{ fontWeight: 500 }}>{Number(p.selling_price)} ₸</span>
-              <select
-                value={p.location_id || ''}
-                onChange={(e) => updatePartLocation(p.part_id, Number(e.target.value))}
-                title="Склад списания"
-                style={{ padding: '5px 6px', border: '1px solid rgba(0,0,0,0.1)', borderRadius: 8, fontSize: 11, background: 'var(--card-bg)', maxWidth: 150 }}
-              >
-                {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
-              <input
-                type="number"
-                min={1}
-                value={p.quantity}
-                onChange={(e) => updatePartQty(p.part_id, Number(e.target.value))}
-                style={{ width: 56, padding: '6px 8px', border: '1px solid rgba(0,0,0,0.1)', borderRadius: 8, fontSize: 13, textAlign: 'center' }}
-              />
-              <span style={{ fontWeight: 600 }}>{Number(p.selling_price) * p.quantity} ₸</span>
-              <button type="button" onClick={() => removePart(p.part_id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ea4335', padding: 4 }}>
-                <Trash2 size={14} />
-              </button>
-            </div>
-          ))}
+      {selectedParts.map((p) => (
+        <div key={`part-${p.part_id}`} className="glass-part-row">
+          <Package size={12} style={{ color: 'var(--primary)', flexShrink: 0 }} />
+          <span style={{ flex: 1 }}>{p.name} <span style={{ color: '#9aa0a6', fontSize: 12 }}>{p.sku}</span></span>
+          <span style={{ fontWeight: 500 }}>{Number(p.selling_price)} ₸</span>
+          <select value={p.location_id || ''} onChange={(e) => updatePartLocation(p.part_id, Number(e.target.value))} title="Склад списания"
+            style={{ padding: '5px 6px', border: '1px solid rgba(0,0,0,0.1)', borderRadius: 8, fontSize: 11, background: 'var(--card-bg)', maxWidth: 150 }}>
+            {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+          <input type="number" min={1} value={p.quantity} onChange={(e) => updatePartQty(p.part_id, Number(e.target.value))}
+            style={{ width: 56, padding: '6px 8px', border: '1px solid rgba(0,0,0,0.1)', borderRadius: 8, fontSize: 13, textAlign: 'center' }} />
+          <span style={{ fontWeight: 600 }}>{Number(p.selling_price) * p.quantity} ₸</span>
+          <button type="button" onClick={() => removePart(p.part_id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ea4335', padding: 4 }}>
+            <Trash2 size={14} />
+          </button>
         </div>
-      )}
+      ))}
 
-      {selectedServices.length > 0 && (
-        <div>
-          {selectedServices.map((s) => (
-            <div key={`svc-${s.service_id ?? s.name}`} className="glass-part-row" style={{ marginTop: 4 }}>
-              <Wrench size={12} style={{ color: '#f59e0b', flexShrink: 0 }} />
-              <span style={{ flex: 1 }}>{s.name}</span>
-              <span style={{ fontWeight: 500 }}>{Number(s.price)} ₸</span>
-              <select
-                value={s.technician_id ?? ''}
-                onChange={(e) => updateServiceTechnician(s.service_id ?? s.name, e.target.value ? Number(e.target.value) : null)}
-                title="Техник по строке"
-                style={{ padding: '5px 6px', border: '1px solid rgba(0,0,0,0.1)', borderRadius: 8, fontSize: 11, background: 'var(--card-bg)', maxWidth: 130 }}
-              >
-                <option value="">— Техник —</option>
-                {masters.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-              </select>
-              <input
-                type="number"
-                min={1}
-                value={s.quantity}
-                onChange={(e) => updateServiceQty(s.service_id ?? s.name, Number(e.target.value))}
-                style={{ width: 56, padding: '6px 8px', border: '1px solid rgba(0,0,0,0.1)', borderRadius: 8, fontSize: 13, textAlign: 'center' }}
-              />
-              <span style={{ fontWeight: 600 }}>{Number(s.price) * s.quantity} ₸</span>
-              <button type="button" onClick={() => removeService(s.service_id ?? s.name)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ea4335', padding: 4 }}>
-                <Trash2 size={14} />
-              </button>
-            </div>
-          ))}
+      {selectedServices.map((s) => (
+        <div key={`svc-${s.service_id ?? s.name}`} className="glass-part-row" style={{ marginTop: 4 }}>
+          <Wrench size={12} style={{ color: '#f59e0b', flexShrink: 0 }} />
+          <span style={{ flex: 1 }}>{s.name}{s.custom && <span style={{ color: '#9aa0a6', fontSize: 11 }}> · разовая</span>}</span>
+          <span style={{ fontWeight: 500 }}>{Number(s.price)} ₸</span>
+          <select value={s.technician_id ?? ''} onChange={(e) => updateServiceTechnician(s.service_id ?? s.name, e.target.value ? Number(e.target.value) : null)} title="Техник по строке"
+            style={{ padding: '5px 6px', border: '1px solid rgba(0,0,0,0.1)', borderRadius: 8, fontSize: 11, background: 'var(--card-bg)', maxWidth: 130 }}>
+            <option value="">— Техник —</option>
+            {masters.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </select>
+          <input type="number" min={1} value={s.quantity} onChange={(e) => updateServiceQty(s.service_id ?? s.name, Number(e.target.value))}
+            style={{ width: 56, padding: '6px 8px', border: '1px solid rgba(0,0,0,0.1)', borderRadius: 8, fontSize: 13, textAlign: 'center' }} />
+          <span style={{ fontWeight: 600 }}>{Number(s.price) * s.quantity} ₸</span>
+          <button type="button" onClick={() => removeService(s.service_id ?? s.name)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ea4335', padding: 4 }}>
+            <Trash2 size={14} />
+          </button>
         </div>
-      )}
+      ))}
 
       {selectedParts.length === 0 && selectedServices.length === 0 && (
         <div className="glass-empty" style={{ padding: '14px 0' }}>
-          Пока ничего не добавлено. Нажмите «Добавить услугу» или «Добавить запчасть».
+          Пока ничего не добавлено. Нажмите «Добавить позицию».
         </div>
       )}
 

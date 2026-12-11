@@ -684,6 +684,23 @@ DELETE FROM clients WHERE id = 13;
 
 > Проверить остальные обращения к `stock_documents` перед тем, как считать склад рабочим.
 
+### 17.6. Схема догнана (12.12.2026)
+
+Применены вручную недостающие миграции, в порядке номеров:
+
+| Миграция | Результат |
+|---|---|
+| `1721050000000_part-batch-stock.sql` | OK — появились `part_batches`, `part_batch_stock` |
+| `1721060000000_stock-documents.sql` | OK — `stock_documents`, `stock_document_items`, `stock_document_events` |
+| `1721070000000_order-parts-location.sql` | применена ранее вручную (`location_id`, `writeoff_document_id`) |
+| `1721080000000_inventory-reconciliation.sql` | OK |
+| `1721090000000_phase5-fefo-transit.sql` | OK — FEFO, срок годности, «В пути» |
+
+После этого все складские эндпоинты отвечают 200: `/warehouse/stock`, `/warehouse/documents`, `/warehouse/inventory`, `/warehouse/reports/stock`.
+
+> `pgmigrations` по-прежнему пуста: миграции применялись напрямую. `npm run migrate:up` на этой базе всё ещё не пройдёт — первым упадёт старый `part_movements_type_check`.
+
+
 
 
 ---

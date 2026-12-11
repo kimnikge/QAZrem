@@ -11,6 +11,7 @@ type SelectedPart = {
   sku: string;
   selling_price: string;
   location_id: number;
+  unit?: string;
 };
 
 type SelectedService = { service_id?: number; quantity: number; name: string; price: string; technician_id?: number | null; custom?: boolean };
@@ -25,11 +26,13 @@ interface Props {
   masterName?: string;
   /** Список сотрудников для выбора техника на строку услуги */
   masters?: Array<{ id: number; name: string }>;
+  /** Скидка по заказу — для блока «Промежуточный итог / Итого» */
+  discount?: number;
 }
 
 type PickerTab = 'all' | 'service' | 'part' | 'bundle';
 
-export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, onServicesChange, locations = [], masterName, masters = [] }: Props) {
+export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, onServicesChange, locations = [], masterName, masters = [], discount = 0 }: Props) {
   const [allParts, setAllParts] = useState<Part[]>([]);
   const [allServices, setAllServices] = useState<Service[]>([]);
   const [categories, setCategories] = useState<CategoryTree[]>([]);
@@ -47,6 +50,26 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
   const [newSku, setNewSku] = useState('');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
+  const [showStock, setShowStock] = useState(true);
+  const [gearOpen, setGearOpen] = useState(false);
+  const [dragging, setDragging] = useState<{ type: 'part' | 'service'; index: number } | null>(null);
+
+  function moveItem(type: 'part' | 'service', from: number, to: number) {
+    if (from === to || to < 0) return;
+    if (type === 'part') {
+      if (to >= selectedParts.length) return;
+      const next = [...selectedParts];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      onPartsChange(next);
+    } else {
+      if (to >= selectedServices.length) return;
+      const next = [...selectedServices];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      onServicesChange(next);
+    }
+  }
 
   useEffect(() => {
     setLoading(true);
@@ -67,7 +90,7 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
     } else {
       onPartsChange([...selectedParts, {
         part_id: part.id, quantity: 1, name: part.name, sku: part.sku,
-        selling_price: part.selling_price, location_id: locations[0]?.id ?? 0,
+        selling_price: part.selling_price, location_id: locations[0]?.id ?? 0, unit: part.unit,
       }]);
     }
   }
@@ -119,7 +142,7 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
       if (fresh) setAllParts(fresh);
       onPartsChange([...selectedParts, {
         part_id: created.id, quantity: 1, name: created.name, sku: created.sku,
-        selling_price: String(created.selling_price), location_id: locations[0]?.id ?? 0,
+        selling_price: String(created.selling_price), location_id: locations[0]?.id ?? 0, unit: created.unit,
       }]);
       setNewOpen(null); setNewName(''); setNewPrice(''); setNewCost(''); setNewSku('');
     } catch (err) {
@@ -196,6 +219,17 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
           <div className="catalog-picker-head">
             <input className="glass-input" autoFocus placeholder="Наименование, артикул или код…"
               value={pickerQuery} onChange={e => setPickerQuery(e.target.value)} />
+            <div style={{ position: 'relative' }}>
+              <button type="button" className="icon-btn" title="Настройки" onClick={() => setGearOpen(v => !v)}>⚙</button>
+              {gearOpen && (
+                <div className="ticket-menu" style={{ right: 0 }}>
+                  <label className="ticket-menu-item" style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={showStock} onChange={e => setShowStock(e.target.checked)} />
+                    Показывать остатки
+                  </label>
+                </div>
+              )}
+            </div>
             <button type="button" className="icon-btn" onClick={() => { setPickerOpen(false); setNewOpen(null); }}><X size={16} /></button>
           </div>
 
@@ -234,7 +268,7 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
                   disabled={p.quantity < 1} onClick={() => addPart(p.id)}>
                   <Package size={13} style={{ color: '#f59e0b' }} />
                   <span style={{ flex: 1 }}>{p.name} <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>{p.sku}</span></span>
-                  <span style={{ color: 'var(--text-muted)' }}>{Number(p.selling_price)} ₸ · ост. {p.quantity}</span>
+                  <span style={{ color: 'var(--text-muted)' }}>{Number(p.selling_price)} ₸{showStock ? ` · ост. ${p.quantity}` : ''}</span>
                 </button>
               ))}
               {pickerTab === 'bundle' && (
@@ -308,7 +342,10 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
       )}
 
       {selectedParts.map((p) => (
-        <div key={`part-${p.part_id}`} className="glass-part-row">
+        <div key={`part-${p.part_id}`} className="glass-part-row" draggable
+          onDragStart={() => setDragging({ type: 'part', index: selectedParts.indexOf(p) })}
+          onDragOver={e => e.preventDefault()}
+          onDrop={() => { if (dragging && dragging.type === 'part') moveItem('part', dragging.index, selectedParts.indexOf(p)); setDragging(null); }}>
           <Package size={12} style={{ color: 'var(--primary)', flexShrink: 0 }} />
           <span style={{ flex: 1 }}>{p.name} <span style={{ color: '#9aa0a6', fontSize: 12 }}>{p.sku}</span></span>
           <span style={{ fontWeight: 500 }}>{Number(p.selling_price)} ₸</span>
@@ -316,8 +353,11 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
             style={{ padding: '5px 6px', border: '1px solid rgba(0,0,0,0.1)', borderRadius: 8, fontSize: 11, background: 'var(--card-bg)', maxWidth: 150 }}>
             {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
-          <input type="number" min={1} value={p.quantity} onChange={(e) => updatePartQty(p.part_id, Number(e.target.value))}
-            style={{ width: 56, padding: '6px 8px', border: '1px solid rgba(0,0,0,0.1)', borderRadius: 8, fontSize: 13, textAlign: 'center' }} />
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <input type="number" min={1} value={p.quantity} onChange={(e) => updatePartQty(p.part_id, Number(e.target.value))}
+              style={{ width: 56, padding: '6px 8px', border: '1px solid rgba(0,0,0,0.1)', borderRadius: 8, fontSize: 13, textAlign: 'center' }} />
+            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{p.unit || 'шт'}</span>
+          </span>
           <span style={{ fontWeight: 600 }}>{Number(p.selling_price) * p.quantity} ₸</span>
           <button type="button" onClick={() => removePart(p.part_id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ea4335', padding: 4 }}>
             <Trash2 size={14} />
@@ -326,7 +366,10 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
       ))}
 
       {selectedServices.map((s) => (
-        <div key={`svc-${s.service_id ?? s.name}`} className="glass-part-row" style={{ marginTop: 4 }}>
+        <div key={`svc-${s.service_id ?? s.name}`} className="glass-part-row" style={{ marginTop: 4 }} draggable
+          onDragStart={() => setDragging({ type: 'service', index: selectedServices.indexOf(s) })}
+          onDragOver={e => e.preventDefault()}
+          onDrop={() => { if (dragging && dragging.type === 'service') moveItem('service', dragging.index, selectedServices.indexOf(s)); setDragging(null); }}>
           <Wrench size={12} style={{ color: '#f59e0b', flexShrink: 0 }} />
           <span style={{ flex: 1 }}>{s.name}{s.custom && <span style={{ color: '#9aa0a6', fontSize: 11 }}> · разовая</span>}</span>
           <span style={{ fontWeight: 500 }}>{Number(s.price)} ₸</span>
@@ -351,11 +394,11 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
       )}
 
       {(selectedParts.length > 0 || selectedServices.length > 0) && (
-        <div style={{ textAlign: 'right', marginTop: 10, fontWeight: 600, fontSize: 14, color: 'var(--primary)' }}>
-          Итого: {total} ₸
-          <span style={{ color: 'var(--text-muted)', fontWeight: 400, fontSize: 12, marginLeft: 8 }}>
-            (запчасти {partsTotal} ₸ + услуги {servicesTotal} ₸)
-          </span>
+        <div className="items-summary">
+          <div><span>Промежуточный итог</span><strong>{total} ₸</strong></div>
+          <div><span>Итого скидка</span><strong>{discount > 0 ? `−${discount} ₸` : '0 ₸'}</strong></div>
+          <div className="items-summary-total"><span>Итого</span><strong>{Math.max(0, total - discount)} ₸</strong></div>
+          <div className="items-summary-hint">запчасти {partsTotal} ₸ · услуги {servicesTotal} ₸</div>
         </div>
       )}
     </div>

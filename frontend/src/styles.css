@@ -2412,6 +2412,18 @@ body.dark .ro-table td {
 
 /* Компактная панель как в ROApp: форма не растягивается на весь экран */
 
+
+/* Итоги под таблицей позиций */
+.items-summary { margin-top: 12px; display: flex; flex-direction: column; gap: 2px; align-items: flex-end; font-size: 13px; }
+.items-summary > div { display: flex; gap: 16px; min-width: 260px; justify-content: space-between; }
+.items-summary span { color: var(--text-muted); }
+.items-summary strong { font-weight: 600; }
+.items-summary-total { border-top: 1px solid var(--border); padding-top: 6px; margin-top: 4px; font-size: 15px; }
+.items-summary-total strong { color: var(--primary); }
+.items-summary-hint { font-size: 11px; color: var(--text-muted); }
+.glass-part-row[draggable="true"] { cursor: grab; }
+.glass-part-row[draggable="true"]:active { cursor: grabbing; }
+
 /* Каталог-пикер как в ROApp */
 .catalog-picker {
   border: 1px solid var(--border);

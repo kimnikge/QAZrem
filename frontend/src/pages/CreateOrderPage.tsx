@@ -310,6 +310,7 @@ export function CreateOrderPage() {
             locations={locations}
             masterName={masters.find(m => m.id === form.master_id)?.name}
             masters={masters}
+            discount={Number(form.discount) || 0}
           />
         )}
 

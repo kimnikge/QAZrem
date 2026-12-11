@@ -2313,6 +2313,19 @@ body.dark .ro-table td {
 .ticket-menu-item.danger { color: var(--danger); }
 .ticket-actions { display: flex; gap: 8px; margin-left: auto; align-items: center; }
 
+.ticket-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 8px 0 10px;
+  padding: 6px 10px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.ticket-statusbar-label { font-size: 12px; color: var(--text-muted); margin-right: 4px; }
+
 .ticket-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
@@ -2395,6 +2408,37 @@ body.dark .ro-table td {
   font-size: 13px;
 }
 .ro-row.selected { background: rgba(26, 115, 232, 0.08); }
+
+
+/* Компактная панель как в ROApp: форма не растягивается на весь экран */
+.roapp-panel {
+  max-width: 860px;
+  margin-left: auto;
+  margin-right: 0;
+}
+.roapp-panel .glass-card {
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+.roapp-panel .glass-label {
+  font-size: 11px;
+  margin-bottom: 2px;
+}
+.roapp-panel .glass-input,
+.roapp-panel .glass-select {
+  padding: 7px 10px;
+  font-size: 13px;
+}
+.roapp-panel .glass-card-legend {
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.roapp-panel .page-header {
+  margin-bottom: 8px;
+}
+@media (max-width: 900px) {
+  .roapp-panel { max-width: none; }
+}
 
 /* ===== Форма заказа и список в стиле ROApp ===== */
 .order-create { padding-bottom: 96px; }

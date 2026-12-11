@@ -181,6 +181,17 @@ export function OrderDetailPage() {
         </div>
       </div>
 
+      {canEditOrder && availableStatuses.length > 0 && !isFinal && (
+        <div className="ticket-statusbar">
+          <span className="ticket-statusbar-label">Перевести в:</span>
+          {availableStatuses.map(s => (
+            <button key={s.slug} className="btn-status" onClick={() => handleStatusChange(s.slug)}>
+              {STATUS_LABELS[s.slug] || s.name}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="ticket-layout">
         <div className="ticket-main">
           <div className="roapp-tabs" role="tablist">

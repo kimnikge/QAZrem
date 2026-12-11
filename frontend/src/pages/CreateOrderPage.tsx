@@ -123,7 +123,7 @@ export function CreateOrderPage() {
   }
 
   return (
-    <div className="order-create">
+    <div className="order-create roapp-panel">
       <div className="page-header">
         <h2>Новый заказ</h2>
         <button type="button" className="icon-btn" onClick={handleCancel} title="Закрыть"><X size={18} /></button>

@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { getOrder, previewPrintTemplate, getPrintTemplates, type OrderDetail, type PrintTemplateListItem } from '../api';
 
 export function PrintOrderPage() {
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
+  const requestedTemplateId = Number(searchParams.get('template')) || undefined;
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [html, setHtml] = useState('');
   const [templates, setTemplates] = useState<PrintTemplateListItem[]>([]);
@@ -21,7 +23,7 @@ export function PrintOrderPage() {
       setOrder(o);
       setTemplates(t);
       const defaultTpl = t.find(tp => tp.is_default && tp.lang === lang);
-      const tplId = defaultTpl?.id || t.find(tp => tp.is_default)?.id;
+      const tplId = requestedTemplateId ?? defaultTpl?.id ?? t.find(tp => tp.is_default)?.id;
       return previewPrintTemplate(orderId, tplId);
     }).then(res => {
       if (res) setHtml(res.html);

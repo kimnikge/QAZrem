@@ -4,7 +4,9 @@ import { ArrowLeft, Printer, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getOrder, getOrderStatuses, updateOrderStatus, updateOrder, deleteOrder, getSettings, getOrderGroups, getOrderCommissions,
   type OrderDetail, type AvailableStatus, type SettingsData, type OrderGroup, type CommissionResult,
-  getOrderEvents, addOrderComment, type OrderEvent } from '../api';
+  getOrderEvents, addOrderComment, type OrderEvent,
+  getOrderFiles, uploadOrderFile, deleteOrderFile, orderFileUrl, type OrderFile,
+  getPrintTemplates, type PrintTemplateListItem } from '../api';
 import { OrderInfoCard } from '../components/OrderInfoCard';
 import { OrderPaymentsCard } from '../components/OrderPaymentsCard';
 import { OrderPartsSection } from '../components/OrderPartsSection';
@@ -38,6 +40,10 @@ export function OrderDetailPage() {
   const [tab, setTab] = useState<'general' | 'items' | 'payments' | 'files'>('general');
   const [statusMenu, setStatusMenu] = useState(false);
   const [actionsMenu, setActionsMenu] = useState(false);
+  const [printMenu, setPrintMenu] = useState(false);
+  const [files, setFiles] = useState<OrderFile[]>([]);
+  const [templates, setTemplates] = useState<PrintTemplateListItem[]>([]);
+  const [uploading, setUploading] = useState(false);
 
   async function load() {
     if (!id) return;
@@ -53,6 +59,8 @@ export function OrderDetailPage() {
       getOrderGroups().then(setGroups).catch(() => {});
       getOrderCommissions(Number(id)).then(setCommissions).catch(() => {});
       getOrderEvents(Number(id)).then(r => setEvents(r.events)).catch(() => {});
+      getOrderFiles(Number(id)).then(r => setFiles(r.files)).catch(() => {});
+      getPrintTemplates().then(setTemplates).catch(() => {});
     } catch (err) { setError(err instanceof Error ? err.message : 'Ошибка загрузки'); }
     finally { setLoading(false); }
   }
@@ -126,7 +134,22 @@ export function OrderDetailPage() {
         </div>
 
         <div className="ticket-actions">
-          <button className="btn-icon" onClick={() => navigate(`/print-order/${order.id}`)} title="Печать"><Printer size={18} /></button>
+          <div className="ticket-status" onClick={() => setPrintMenu(v => !v)}>
+            <button className="btn-icon" title="Печать"><Printer size={18} /></button>
+            {printMenu && (
+              <div className="ticket-menu" onClick={e => e.stopPropagation()}>
+                <button className="ticket-menu-item" onClick={() => { setPrintMenu(false); navigate(`/print-order/${order.id}`); }}>
+                  Печать (по умолчанию)
+                </button>
+                {templates.map(t => (
+                  <button key={t.id} className="ticket-menu-item"
+                    onClick={() => { setPrintMenu(false); navigate(`/print-order/${order.id}?template=${t.id}`); }}>
+                    {t.name} · {t.lang.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <div className="ticket-status" onClick={() => setActionsMenu(v => !v)}>
             <button className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>Действия ▾</button>
             {actionsMenu && (
@@ -232,13 +255,63 @@ export function OrderDetailPage() {
             <div className="detail-grid">
               <div className="detail-card">
                 <h3 className="detail-card-title">Файлы</h3>
-                {order.image_url ? (
-                  <div style={{ fontSize: 13 }}>
-                    <a href={order.image_url} target="_blank" rel="noreferrer">{order.image_url}</a>
-                  </div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12 }}>
+                  <input type="file" disabled={uploading}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      if (file.size > 700 * 1024) { setError('Файл больше 700 КБ'); return; }
+                      setUploading(true);
+                      try {
+                        const data = await new Promise<string>((resolve, reject) => {
+                          const reader = new FileReader();
+                          reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+                          reader.onerror = () => reject(new Error('Не удалось прочитать файл'));
+                          reader.readAsDataURL(file);
+                        });
+                        await uploadOrderFile(Number(id), { name: file.name, mime: file.type || 'application/octet-stream', data });
+                        const fresh = await getOrderFiles(Number(id)).catch(() => null);
+                        if (fresh) setFiles(fresh.files);
+                        const ev = await getOrderEvents(Number(id)).catch(() => null);
+                        if (ev) setEvents(ev.events);
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : 'Ошибка загрузки');
+                      } finally {
+                        setUploading(false);
+                        e.target.value = '';
+                      }
+                    }} />
+                  {uploading && <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Загружаю…</span>}
+                </div>
+                {files.length === 0 ? (
+                  <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>Файлов нет. До 700 КБ на файл.</div>
                 ) : (
-                  <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>
-                    Файлов нет. Сейчас к заказу можно прикрепить только ссылку на фото устройства (поле «Ссылка на фото»).
+                  <table className="ro-table" style={{ fontSize: 13 }}>
+                    <thead><tr><th>Файл</th><th>Размер</th><th>Кто</th><th>Когда</th><th /></tr></thead>
+                    <tbody>
+                      {files.map(f => (
+                        <tr key={f.id}>
+                          <td><a href={orderFileUrl(Number(id), f.id)} target="_blank" rel="noreferrer">{f.file_name}</a></td>
+                          <td>{Math.round(f.size_bytes / 1024)} КБ</td>
+                          <td>{f.uploaded_by_name || '—'}</td>
+                          <td>{new Date(f.created_at).toLocaleDateString('ru-RU')}</td>
+                          <td>
+                            <button type="button" className="btn-secondary" style={{ padding: '2px 8px', fontSize: 12 }}
+                              onClick={async () => {
+                                if (!window.confirm('Удалить файл?')) return;
+                                await deleteOrderFile(Number(id), f.id);
+                                const fresh = await getOrderFiles(Number(id)).catch(() => null);
+                                if (fresh) setFiles(fresh.files);
+                              }}>Удалить</button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+                {order.image_url && (
+                  <div style={{ marginTop: 10, fontSize: 12, color: 'var(--text-muted)' }}>
+                    Ссылка на фото устройства: <a href={order.image_url} target="_blank" rel="noreferrer">{order.image_url}</a>
                   </div>
                 )}
               </div>

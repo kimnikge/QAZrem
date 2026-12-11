@@ -24,6 +24,7 @@ export {
   type CreateOrderInput, type AvailableStatus, type Reservation,
   getOrders, getOrder, getOrderStatuses, getOrderCommissions, type CommissionResult, type CommissionLine,
   getOrderEvents, addOrderComment, type OrderEvent,
+  getOrderFiles, uploadOrderFile, deleteOrderFile, orderFileUrl, type OrderFile,
   createOrder, deleteOrder, updateOrder, updateOrderStatus,
   assignPartToOrder, deleteOrderPart,
   assignServiceToOrder, deleteOrderService,

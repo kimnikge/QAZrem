@@ -121,6 +121,26 @@ export function addOrderComment(id: number, comment: string) {
   return request(`/orders/${id}/events`, { method: 'POST', body: JSON.stringify({ comment }) });
 }
 
+export type OrderFile = { id: number; file_name: string; mime_type: string; size_bytes: number; created_at: string; uploaded_by_name: string | null };
+
+export function getOrderFiles(id: number) {
+  return request<{ files: OrderFile[] }>(`/orders/${id}/files`);
+}
+
+export function uploadOrderFile(id: number, payload: { name: string; mime: string; data: string }) {
+  return request<{ id: number }>(`/orders/${id}/files`, { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export function deleteOrderFile(id: number, fileId: number) {
+  return request(`/orders/${id}/files/${fileId}`, { method: 'DELETE' });
+}
+
+const API_BASE = import.meta.env.VITE_API_URL || '/api';
+
+export function orderFileUrl(id: number, fileId: number) {
+  return `${API_BASE}/orders/${id}/files/${fileId}`;
+}
+
 export function getOrderCommissions(id: number) {
   return request<CommissionResult>(`/orders/${id}/commissions`);
 }

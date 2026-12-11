@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Trash2, Wrench, Package, Plus } from 'lucide-react';
-import { getParts, getServices, type Part, type Service } from '../api';
+import { getParts, getServices, createService, createPart, type Part, type Service } from '../api';
 import type { Location } from '../api/locations';
 import { SearchSelect } from './SearchSelect';
 
@@ -32,6 +32,59 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
   const [allServices, setAllServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(false);
   const [picker, setPicker] = useState<'part' | 'service' | null>(null);
+  const [newOpen, setNewOpen] = useState<'part' | 'service' | null>(null);
+  const [newName, setNewName] = useState('');
+  const [newPrice, setNewPrice] = useState('');
+  const [newCost, setNewCost] = useState('');
+  const [newSku, setNewSku] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState('');
+
+  async function handleCreateService() {
+    const name = newName.trim();
+    const price = Number(newPrice);
+    if (name.length < 2 || !Number.isFinite(price) || price < 0) {
+      setCreateError('Укажите название и цену');
+      return;
+    }
+    setCreating(true); setCreateError('');
+    try {
+      const created = await createService({ name, price, master_commission_pct: 0 });
+      const fresh = await getServices().catch(() => null);
+      if (fresh) setAllServices(fresh);
+      onServicesChange([...selectedServices, { service_id: created.id, quantity: 1, name: created.name, price: String(created.price) }]);
+      setNewOpen(null); setNewName(''); setNewPrice('');
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : 'Не удалось создать услугу');
+    } finally { setCreating(false); }
+  }
+
+  async function handleCreatePart() {
+    const name = newName.trim();
+    const sell = Number(newPrice);
+    const buy = Number(newCost) || 0;
+    if (name.length < 2 || !Number.isFinite(sell) || sell < 0) {
+      setCreateError('Укажите название и цену продажи');
+      return;
+    }
+    setCreating(true); setCreateError('');
+    try {
+      const created = await createPart({ name, sku: newSku.trim() || undefined, purchase_price: buy, selling_price: sell, quantity: 0 });
+      const fresh = await getParts().catch(() => null);
+      if (fresh) setAllParts(fresh);
+      onPartsChange([...selectedParts, {
+        part_id: created.id,
+        quantity: 1,
+        name: created.name,
+        sku: created.sku,
+        selling_price: String(created.selling_price),
+        location_id: locations[0]?.id ?? 0,
+      }]);
+      setNewOpen(null); setNewName(''); setNewPrice(''); setNewCost(''); setNewSku('');
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : 'Не удалось создать запчасть');
+    } finally { setCreating(false); }
+  }
 
   useEffect(() => {
     setLoading(true);
@@ -140,7 +193,13 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
 
       {picker === 'service' && (
         <div style={{ background: 'var(--bg)', borderRadius: 10, padding: 12, marginBottom: 12 }}>
-          <label className="glass-label">Выберите услугу</label>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+            <label className="glass-label" style={{ margin: 0 }}>Выберите услугу</label>
+            <button type="button" className="glass-btn glass-btn-secondary" style={{ fontSize: 12, padding: '4px 10px' }}
+              onClick={() => { setNewOpen(newOpen === 'service' ? null : 'service'); setCreateError(''); }}>
+              + Новая услуга
+            </button>
+          </div>
           <SearchSelect
             options={allServices.map((s) => ({
               value: s.id,
@@ -152,15 +211,39 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
             defaultOpen
             onSelect={addService}
           />
-          <button type="button" className="glass-btn glass-btn-ghost" onClick={() => setPicker(null)} style={{ marginTop: 8, fontSize: 12 }}>
-            Отмена
-          </button>
+          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+            <button type="button" className="glass-btn glass-btn-ghost" onClick={() => setPicker(null)} style={{ fontSize: 12 }}>
+              Отмена
+            </button>
+          </div>
+
+          {newOpen === 'service' && (
+            <div style={{ marginTop: 8, padding: 10, border: '1px solid var(--border)', borderRadius: 8 }}>
+              <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Новая услуга</div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <input className="glass-input" placeholder="Название *" value={newName} onChange={e => setNewName(e.target.value)} style={{ flex: 2, minWidth: 160 }} />
+                <input className="glass-input" type="number" placeholder="Цена, ₸ *" value={newPrice} onChange={e => setNewPrice(e.target.value)} style={{ flex: 1, minWidth: 100 }} />
+              </div>
+              {createError && <div style={{ color: 'var(--danger)', fontSize: 12, marginTop: 6 }}>{createError}</div>}
+              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                <button type="button" className="glass-btn glass-btn-primary" style={{ fontSize: 12 }} disabled={creating} onClick={handleCreateService}>
+                  {creating ? 'Создаю…' : 'Создать и добавить'}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
       {picker === 'part' && (
         <div style={{ background: 'var(--bg)', borderRadius: 10, padding: 12, marginBottom: 12 }}>
-          <label className="glass-label">Выберите запчасть</label>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+            <label className="glass-label" style={{ margin: 0 }}>Выберите запчасть</label>
+            <button type="button" className="glass-btn glass-btn-secondary" style={{ fontSize: 12, padding: '4px 10px' }}
+              onClick={() => { setNewOpen(newOpen === 'part' ? null : 'part'); setCreateError(''); }}>
+              + Новая запчасть
+            </button>
+          </div>
           <SearchSelect
             options={allParts.map((p) => ({
               value: p.id,
@@ -173,9 +256,29 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
             defaultOpen
             onSelect={addPart}
           />
-          <button type="button" className="glass-btn glass-btn-ghost" onClick={() => setPicker(null)} style={{ marginTop: 8, fontSize: 12 }}>
-            Отмена
-          </button>
+          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+            <button type="button" className="glass-btn glass-btn-ghost" onClick={() => setPicker(null)} style={{ fontSize: 12 }}>
+              Отмена
+            </button>
+          </div>
+
+          {newOpen === 'part' && (
+            <div style={{ marginTop: 8, padding: 10, border: '1px solid var(--border)', borderRadius: 8 }}>
+              <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Новая запчасть</div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <input className="glass-input" placeholder="Название *" value={newName} onChange={e => setNewName(e.target.value)} style={{ flex: 2, minWidth: 160 }} />
+                <input className="glass-input" placeholder="Артикул" value={newSku} onChange={e => setNewSku(e.target.value)} style={{ flex: 1, minWidth: 100 }} />
+                <input className="glass-input" type="number" placeholder="Закупка, ₸" value={newCost} onChange={e => setNewCost(e.target.value)} style={{ flex: 1, minWidth: 100 }} />
+                <input className="glass-input" type="number" placeholder="Продажа, ₸ *" value={newPrice} onChange={e => setNewPrice(e.target.value)} style={{ flex: 1, minWidth: 100 }} />
+              </div>
+              {createError && <div style={{ color: 'var(--danger)', fontSize: 12, marginTop: 6 }}>{createError}</div>}
+              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                <button type="button" className="glass-btn glass-btn-primary" style={{ fontSize: 12 }} disabled={creating} onClick={handleCreatePart}>
+                  {creating ? 'Создаю…' : 'Создать и добавить'}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

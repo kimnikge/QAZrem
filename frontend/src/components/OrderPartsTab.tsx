@@ -267,7 +267,7 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
                 <button key={'p' + p.id} type="button" className="catalog-picker-item"
                   disabled={p.quantity < 1} onClick={() => addPart(p.id)}>
                   <Package size={13} style={{ color: '#f59e0b' }} />
-                  <span style={{ flex: 1 }}>{p.name} <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>{p.sku}</span></span>
+                  <span style={{ flex: 1 }}>{p.name}{p.sku && !/^ROAPP-/.test(p.sku) && <span style={{ color: 'var(--text-muted)', fontSize: 11 }}> {p.sku}</span>}</span>
                   <span style={{ color: 'var(--text-muted)' }}>{Number(p.selling_price)} ₸{showStock ? ` · ост. ${p.quantity}` : ''}</span>
                 </button>
               ))}

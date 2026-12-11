@@ -734,6 +734,26 @@ DELETE FROM clients WHERE id = 13;
 3. Начисление на баланс сотрудника и выплаты (payroll).
 4. Отмена комиссий при возврате.
 
+---
+
+## 19. Журнал событий заказа (12.12.2026)
+
+Аналог вкладки «All events» в ROApp.
+
+| Что | Где |
+|---|---|
+| Таблица `order_events` (kind, field, old/new value, comment, автор, время) | миграция `1721120000000_order-events.sql` |
+| Сервис `logOrderEvent` / `listOrderEvents` | `backend/src/services/order-events.service.ts` |
+| `GET /orders/:id/events`, `POST /orders/:id/events` (комментарий) | `routes/orders.ts` |
+| Блок «Все события / Комментарии» + поле комментария в карточке | `OrderDetailPage.tsx` |
+
+Пишутся события: создание заказа, смена статуса (с комментарием), правка полей (`field` + новое значение), добавление запчасти, комментарии менеджера.
+
+Проверено: заказ #32 создан → 1 событие `created`; после PATCH `diagnosis` → 2 события (`field:diagnosis`); удаление заказа чистит журнал каскадом.
+
+> Старая таблица `order_history` не тронута — история статусов продолжает писаться параллельно.
+
+
 
 
 

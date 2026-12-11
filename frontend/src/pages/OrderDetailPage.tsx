@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Printer, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { ArrowLeft, Printer, RefreshCw, Save, Trash2, Wrench, Banknote, MessageSquare, CheckCircle2, Package } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getOrder, getOrderStatuses, updateOrderStatus, updateOrder, deleteOrder, getSettings, getOrderGroups, getOrderCommissions,
   type OrderDetail, type AvailableStatus, type SettingsData, type OrderGroup, type CommissionResult,
@@ -349,12 +349,24 @@ export function OrderDetailPage() {
                     <div className="ticket-ev-body">
                       <div className="ticket-ev-row">
                         <span className={`ticket-ev-badge ${e.kind}`}>
+                          {e.kind === 'status' && <CheckCircle2 size={12} />}
+                          {e.kind === 'created' && <CheckCircle2 size={12} />}
+                          {e.kind === 'field' && <Wrench size={12} />}
+                          {e.kind === 'part_added' && <Package size={12} />}
+                          {e.kind === 'part_removed' && <Package size={12} />}
+                          {e.kind === 'service_added' && <Wrench size={12} />}
+                          {e.kind === 'service_removed' && <Wrench size={12} />}
+                          {e.kind === 'sum_changed' && <Banknote size={12} />}
+                          {e.kind === 'comment' && <MessageSquare size={12} />}
                           {e.kind === 'created' ? 'Создан'
                             : e.kind === 'status' ? (STATUS_LABELS[String(e.new_value)] || String(e.new_value))
                             : e.kind === 'field' ? 'Изменено'
                             : e.kind === 'comment' ? 'Комментарий'
                             : e.kind === 'part_added' ? 'Запчасть добавлена'
                             : e.kind === 'part_removed' ? 'Запчасть убрана'
+                            : e.kind === 'service_added' ? 'Работа добавлена'
+                            : e.kind === 'service_removed' ? 'Работа убрана'
+                            : e.kind === 'sum_changed' ? 'Сумма изменена'
                             : 'Событие'}
                         </span>
                         <span className="ticket-ev-time">
@@ -367,6 +379,9 @@ export function OrderDetailPage() {
                         {e.kind === 'field' && <>{e.field}: <code>{e.new_value}</code></>}
                         {e.kind === 'part_added' && <>{e.new_value}</>}
                         {e.kind === 'part_removed' && <>{e.new_value}</>}
+                        {e.kind === 'service_added' && <>{e.new_value}</>}
+                        {e.kind === 'service_removed' && <>{e.new_value}</>}
+                        {e.kind === 'sum_changed' && <>{e.old_value || '0'} ₸ → <strong>{e.new_value} ₸</strong></>}
                         {e.kind === 'comment' && <em>{e.comment}</em>}
                       </div>
                       {e.kind !== 'comment' && (

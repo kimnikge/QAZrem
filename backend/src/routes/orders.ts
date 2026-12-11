@@ -20,6 +20,15 @@ import { createNotification, checkStockAlerts } from '../services/notifications.
 import { computeOrderCommissions } from '../services/commission.service.js';
 import { logOrderEvent, listOrderEvents } from '../services/order-events.service.js';
 
+/** Записать в журнал изменение суммы заказа, если она реально изменилась. */
+async function logCostDelta(orderId: number, userId: number, before: number): Promise<void> {
+  const current = await pool.query('SELECT cost FROM orders WHERE id = $1', [orderId]);
+  const after = current.rows.length > 0 ? Math.round(Number(current.rows[0].cost)) : 0;
+  if (after !== before) {
+    await logOrderEvent({ orderId, userId, kind: 'sum_changed', oldValue: before, newValue: after });
+  }
+}
+
 export const ordersRouter = Router();
 
 // Все роуты заказов требуют авторизации.
@@ -649,12 +658,15 @@ ordersRouter.post('/:id([0-9]+)/parts', requireRole('admin', 'master'), async (r
     const orderId = idParamSchema.parse(req.params.id);
     const { part_id, quantity, location_id } = assignPartsSchema.parse(req.body);
 
+    const costBefore = Math.round(Number((await pool.query('SELECT cost FROM orders WHERE id = $1', [orderId])).rows[0]?.cost ?? 0));
     const result = await assignPartToOrder(orderId, part_id, quantity, req.user!.userId, location_id);
 
     await logOrderEvent({
       orderId, userId: req.user!.userId, kind: 'part_added',
       field: 'part', newValue: `part_id=${part_id}, qty=${quantity}`,
     });
+
+    await logCostDelta(orderId, req.user!.userId, costBefore);
 
     // Уведомления об остатках после списания (Блок 11 ТЗ)
     await checkStockAlerts(part_id);
@@ -858,6 +870,8 @@ ordersRouter.post('/:id([0-9]+)/services', requireRole('admin', 'master', 'recep
       quantity: z.number().int().positive().default(1)
     }).parse(req.body);
 
+    const costBefore = Math.round(Number((await pool.query('SELECT cost FROM orders WHERE id = $1', [orderId])).rows[0]?.cost ?? 0));
+
     // Атомарно: проверка → вставка → пересчёт стоимости
     const created = await withTransaction(async (dbClient) => {
       // Проверить заказ
@@ -887,6 +901,9 @@ ordersRouter.post('/:id([0-9]+)/services', requireRole('admin', 'master', 'recep
       return result.rows[0];
     });
 
+    await logOrderEvent({ orderId, userId: req.user!.userId, kind: 'service_added', newValue: `service_id=${created.service_id}, qty=${created.quantity}` });
+    await logCostDelta(orderId, req.user!.userId, costBefore);
+
     res.status(201).json(created);
   } catch (error) { next(error); }
 });
@@ -898,6 +915,8 @@ ordersRouter.delete('/:id([0-9]+)/services/:sid([0-9]+)', requireRole('admin', '
   try {
     const orderId = parseInt(req.params.id);
     const serviceId = parseInt(req.params.sid);
+
+    const costBefore = Math.round(Number((await pool.query('SELECT cost FROM orders WHERE id = $1', [orderId])).rows[0]?.cost ?? 0));
 
     const removedName = await withTransaction(async (dbClient) => {
       const orderState = await dbClient.query(
@@ -924,6 +943,9 @@ ordersRouter.delete('/:id([0-9]+)/services/:sid([0-9]+)', requireRole('admin', '
 
       return row.rows[0].name;
     });
+
+    await logOrderEvent({ orderId, userId: req.user!.userId, kind: 'service_removed', newValue: removedName });
+    await logCostDelta(orderId, req.user!.userId, costBefore);
 
     res.json({ message: `Услуга "${removedName}" убрана из заказа` });
   } catch (error) { next(error); }

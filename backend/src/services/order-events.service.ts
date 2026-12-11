@@ -8,7 +8,7 @@ import { pool } from '../db/pool.js';
 
 export type OrderEventKind =
   | 'created' | 'status' | 'field' | 'service_added' | 'service_removed'
-  | 'part_added' | 'part_removed' | 'payment' | 'comment';
+  | 'part_added' | 'part_removed' | 'payment' | 'comment' | 'sum_changed';
 
 export type OrderEvent = {
   id: number;

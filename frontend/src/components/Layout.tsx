@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, ClipboardList, LogOut, Monitor, Package, Search, Settings, TrendingUp, Moon, Sun, Wrench, Users, FileText, FolderTree, ClipboardCheck, ShieldCheck, Bell, Percent } from 'lucide-react';
+import { BarChart3, ClipboardList, LogOut, Monitor, Package, Search, Settings, TrendingUp, Moon, Sun, Wrench, Users, FileText, FolderTree, ClipboardCheck, ShieldCheck, Bell, Percent, Wallet } from 'lucide-react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { logout as apiLogout } from '../api';
@@ -22,6 +22,7 @@ const navItems: NavItem[] = [
   { to: '/clients', icon: Users, label: 'Контакты' },
   { to: '/services', icon: Wrench, label: 'Услуги' },
   { to: '/commission-rules', icon: Percent, label: 'Комиссии', adminOnly: true },
+  { to: '/payroll', icon: Wallet, label: 'Зарплата', adminOnly: true },
   // Приёмщику финансы закрыты; мастеру доступен только его расчёт
   { to: '/finance', icon: TrendingUp, label: 'Финансы', roles: ['admin', 'master'] },
   { to: '/reports', icon: FileText, label: 'Отчёты', adminOnly: true },

@@ -13,6 +13,7 @@ import { OrderDetailPage } from './pages/OrderDetailPage';
 import { PartsPage } from './pages/PartsPage';
 import { ServicesPage } from './pages/ServicesPage';
 import { CommissionRulesPage } from './pages/CommissionRulesPage';
+import { PayrollPage } from './pages/PayrollPage';
 import { PrintOrderPage } from './pages/PrintOrderPage';
 import { FinancePage } from './pages/FinancePage';
 import { WarehouseCategoriesPage } from './pages/WarehouseCategories';
@@ -89,6 +90,7 @@ function AppRoutes() {
         <Route path="/clients" element={<ClientsPage />} />
         <Route path="/services" element={<ServicesPage />} />
         <Route path="/commission-rules" element={<AdminRoute><CommissionRulesPage /></AdminRoute>} />
+        <Route path="/payroll" element={<AdminRoute><PayrollPage /></AdminRoute>} />
         <Route path="/finance" element={<FinanceRoute><FinancePage /></FinanceRoute>} />
         <Route path="/analytics" element={<AdminRoute><AnalyticsPage /></AdminRoute>} />
         <Route path="/reports" element={<AdminRoute><ReportsPage /></AdminRoute>} />

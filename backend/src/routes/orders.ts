@@ -18,6 +18,7 @@ import { hasPermission } from '../lib/permissions.js';
 import { STATUS_TRANSITIONS } from '../types/domain.js';
 import { createNotification, checkStockAlerts } from '../services/notifications.service.js';
 import { computeOrderCommissions } from '../services/commission.service.js';
+import { accrueOrder, reverseOrder } from '../services/payroll.service.js';
 import { logOrderEvent, listOrderEvents } from '../services/order-events.service.js';
 
 /** Записать в журнал изменение суммы заказа, если она реально изменилась. */
@@ -644,6 +645,13 @@ ordersRouter.patch('/:id([0-9]+)/status', requireRole('admin', 'master'), async 
       orderId: id, userId: req.user!.userId, kind: 'status',
       newValue: status_slug, comment: comment ?? null,
     });
+
+    // Зарплатный контур: закрыли заказ — начислили, отменили — сторнировали.
+    if (status_slug === 'completed') {
+      await accrueOrder(id, req.user!.userId).catch(() => {});
+    } else if (status_slug === 'cancelled') {
+      await reverseOrder(id, req.user!.userId, 'Отмена заказа').catch(() => {});
+    }
     res.json({ message: 'Статус обновлён', status: status_slug });
   } catch (error) {
     next(error);

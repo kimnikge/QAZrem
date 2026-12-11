@@ -2219,6 +2219,18 @@ body.dark .ro-table td {
   border-bottom-color: rgba(255,255,255,0.08);
 }
 
+
+.roapp-tab {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 4px 8px;
+  font-size: 14px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.roapp-tab.active { color: var(--text); border-bottom-color: var(--primary); font-weight: 600; }
+
 .ro-bulk {
   display: flex;
   align-items: center;

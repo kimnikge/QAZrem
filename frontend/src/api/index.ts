@@ -23,6 +23,7 @@ export {
   type Order, type OrderListResponse, type OrderDetail,
   type CreateOrderInput, type AvailableStatus, type Reservation,
   getOrders, getOrder, getOrderStatuses, getOrderCommissions, type CommissionResult, type CommissionLine,
+  getOrderEvents, addOrderComment, type OrderEvent,
   createOrder, deleteOrder, updateOrder, updateOrderStatus,
   assignPartToOrder, deleteOrderPart,
   assignServiceToOrder, deleteOrderService,

@@ -3,7 +3,8 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Printer, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getOrder, getOrderStatuses, updateOrderStatus, updateOrder, deleteOrder, getSettings, getOrderGroups, getOrderCommissions,
-  type OrderDetail, type AvailableStatus, type SettingsData, type OrderGroup, type CommissionResult } from '../api';
+  type OrderDetail, type AvailableStatus, type SettingsData, type OrderGroup, type CommissionResult,
+  getOrderEvents, addOrderComment, type OrderEvent } from '../api';
 import { OrderInfoCard } from '../components/OrderInfoCard';
 import { OrderPaymentsCard } from '../components/OrderPaymentsCard';
 import { OrderPartsSection } from '../components/OrderPartsSection';
@@ -31,6 +32,9 @@ export function OrderDetailPage() {
   const [settings, setSettings] = useState<SettingsData | null>(null);
   const [groups, setGroups] = useState<OrderGroup[]>([]);
   const [commissions, setCommissions] = useState<CommissionResult | null>(null);
+  const [events, setEvents] = useState<OrderEvent[]>([]);
+  const [eventTab, setEventTab] = useState<'all' | 'comments'>('all');
+  const [commentText, setCommentText] = useState('');
 
   async function load() {
     if (!id) return;
@@ -45,6 +49,7 @@ export function OrderDetailPage() {
       getSettings().then(setSettings).catch(() => {});
       getOrderGroups().then(setGroups).catch(() => {});
       getOrderCommissions(Number(id)).then(setCommissions).catch(() => {});
+      getOrderEvents(Number(id)).then(r => setEvents(r.events)).catch(() => {});
     } catch (err) { setError(err instanceof Error ? err.message : 'Ошибка загрузки'); }
     finally { setLoading(false); }
   }
@@ -146,6 +151,44 @@ export function OrderDetailPage() {
             </table>
           </div>
         )}
+        <div className="detail-card">
+          <h3 className="detail-card-title">
+            <span style={{ display: 'inline-flex', gap: 4 }}>
+              <button type="button" className={eventTab === 'all' ? 'roapp-tab active' : 'roapp-tab'} onClick={() => setEventTab('all')}>Все события</button>
+              <button type="button" className={eventTab === 'comments' ? 'roapp-tab active' : 'roapp-tab'} onClick={() => setEventTab('comments')}>Комментарии</button>
+            </span>
+          </h3>
+          <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+            <input className="glass-input" placeholder="Комментарий к заказу…" value={commentText}
+              onChange={e => setCommentText(e.target.value)} />
+            <button type="button" className="btn-secondary" disabled={commentText.trim().length === 0}
+              onClick={async () => {
+                await addOrderComment(Number(id), commentText.trim());
+                setCommentText('');
+                const fresh = await getOrderEvents(Number(id)).catch(() => null);
+                if (fresh) setEvents(fresh.events);
+              }}>Добавить</button>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 320, overflowY: 'auto' }}>
+            {events.filter(e => eventTab === 'all' || e.kind === 'comment').map(e => (
+              <div key={e.id} style={{ fontSize: 13, display: 'flex', gap: 8 }}>
+                <span style={{ color: 'var(--text-muted)', minWidth: 120 }}>
+                  {new Date(e.created_at).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                </span>
+                <span style={{ minWidth: 90, color: 'var(--text-muted)' }}>{e.user_name || '—'}</span>
+                <span>
+                  {e.kind === 'created' && 'Заказ создан'}
+                  {e.kind === 'status' && <>Статус → <strong>{e.new_value}</strong>{e.comment ? ` (${e.comment})` : ''}</>}
+                  {e.kind === 'field' && <>Поле <code>{e.field}</code> = {e.new_value}</>}
+                  {e.kind === 'part_added' && <>Добавлена запчасть: {e.new_value}</>}
+                  {e.kind === 'part_removed' && <>Удалена запчасть: {e.new_value}</>}
+                  {e.kind === 'comment' && <em>{e.comment}</em>}
+                </span>
+              </div>
+            ))}
+            {events.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>Пока пусто</div>}
+          </div>
+        </div>
         <OrderInfoCard order={order} editing={editing}
           editCost={editCost} onEditCost={setEditCost} editDiscount={editDiscount} onEditDiscount={setEditDiscount}
           editDiagnosis={editDiagnosis} onEditDiagnosis={setEditDiagnosis} editComment={editComment} onEditComment={setEditComment}

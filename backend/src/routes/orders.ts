@@ -18,6 +18,7 @@ import { hasPermission } from '../lib/permissions.js';
 import { STATUS_TRANSITIONS } from '../types/domain.js';
 import { createNotification, checkStockAlerts } from '../services/notifications.service.js';
 import { computeOrderCommissions } from '../services/commission.service.js';
+import { logOrderEvent, listOrderEvents } from '../services/order-events.service.js';
 
 export const ordersRouter = Router();
 
@@ -452,6 +453,7 @@ ordersRouter.patch('/:id([0-9]+)', requireRole('admin', 'master'), async (req, r
     const id = idParamSchema.parse(req.params.id);
     const input = updateOrderSchema.parse(req.body);
 
+    const changedFields: string[] = [];
     // Все изменения (orders + devices + clients) — атомарно, одной транзакцией.
     // Раньше три UPDATE шли отдельными запросами: при ошибке на середине
     // данные рассинхронизировались.
@@ -495,6 +497,7 @@ ordersRouter.patch('/:id([0-9]+)', requireRole('admin', 'master'), async (req, r
         if (value !== undefined) {
           orderFields.push(`${key} = $${idx++}`);
           orderValues.push(value);
+          changedFields.push(key);
         }
       }
 
@@ -563,6 +566,16 @@ ordersRouter.patch('/:id([0-9]+)', requireRole('admin', 'master'), async (req, r
       }
     });
 
+    for (const field of changedFields) {
+      await logOrderEvent({
+        orderId: id,
+        userId: req.user!.userId,
+        kind: 'field',
+        field,
+        newValue: (input as Record<string, unknown>)[field],
+      });
+    }
+
     // Возвращаем обновлённый заказ
     const result = await pool.query(`
       SELECT
@@ -618,6 +631,10 @@ ordersRouter.patch('/:id([0-9]+)/status', requireRole('admin', 'master'), async 
     const { status_slug, comment } = updateStatusSchema.parse(req.body);
 
     await updateOrderStatus(id, status_slug, req.user!.userId, comment);
+    await logOrderEvent({
+      orderId: id, userId: req.user!.userId, kind: 'status',
+      newValue: status_slug, comment: comment ?? null,
+    });
     res.json({ message: 'Статус обновлён', status: status_slug });
   } catch (error) {
     next(error);
@@ -633,6 +650,11 @@ ordersRouter.post('/:id([0-9]+)/parts', requireRole('admin', 'master'), async (r
     const { part_id, quantity, location_id } = assignPartsSchema.parse(req.body);
 
     const result = await assignPartToOrder(orderId, part_id, quantity, req.user!.userId, location_id);
+
+    await logOrderEvent({
+      orderId, userId: req.user!.userId, kind: 'part_added',
+      field: 'part', newValue: `part_id=${part_id}, qty=${quantity}`,
+    });
 
     // Уведомления об остатках после списания (Блок 11 ТЗ)
     await checkStockAlerts(part_id);
@@ -906,6 +928,33 @@ ordersRouter.delete('/:id([0-9]+)/services/:sid([0-9]+)', requireRole('admin', '
     res.json({ message: `Услуга "${removedName}" убрана из заказа` });
   } catch (error) { next(error); }
 });
+// ============================================================
+// GET /orders/:id/events — журнал событий заказа
+// ============================================================
+ordersRouter.get('/:id([0-9]+)/events', requireAuth, async (req, res, next) => {
+  try {
+    const events = await listOrderEvents(idParamSchema.parse(req.params.id));
+    res.json({ events });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ============================================================
+// POST /orders/:id/events — комментарий в журнал
+// ============================================================
+ordersRouter.post('/:id([0-9]+)/events', requireRole('admin', 'master', 'reception'), async (req, res, next) => {
+  try {
+    const orderId = idParamSchema.parse(req.params.id);
+    const comment = String(req.body?.comment ?? '').trim();
+    if (comment.length === 0) throw new BadRequestError('Комментарий пустой');
+    await logOrderEvent({ orderId, userId: req.user!.userId, kind: 'comment', comment });
+    res.json({ message: 'Комментарий добавлен' });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // ============================================================
 // GET /orders/:id/commissions — расчёт комиссий по заказу
 // ============================================================

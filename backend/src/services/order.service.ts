@@ -7,6 +7,7 @@
 
 import type { PoolClient } from 'pg';
 import { pool } from '../db/pool.js';
+import { logOrderEvent } from './order-events.service.js';
 import { BadRequestError, NotFoundError } from '../lib/errors.js';
 import { withdrawFifo } from '../lib/fifo.js';
 import { STATUS_TRANSITIONS } from '../types/domain.js';
@@ -250,6 +251,9 @@ export async function createOrder(
     await recalcOrderCost(dbClient, orderId);
 
     await dbClient.query('COMMIT');
+
+    // Журнал пишем после COMMIT: событие ссылается на заказ по FK.
+    await logOrderEvent({ orderId, userId: createdByUserId, kind: 'created', newValue: 'заказ создан' });
 
     notifyNewOrder(orderId).catch((err) =>
       console.error('Telegram notification failed:', err instanceof Error ? err.message : err),

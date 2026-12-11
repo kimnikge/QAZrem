@@ -107,6 +107,20 @@ export type CommissionResult = {
   total: number;
 };
 
+export type OrderEvent = {
+  id: number; order_id: number; user_id: number | null; user_name: string | null;
+  kind: 'created' | 'status' | 'field' | 'service_added' | 'service_removed' | 'part_added' | 'part_removed' | 'payment' | 'comment';
+  field: string | null; old_value: string | null; new_value: string | null; comment: string | null; created_at: string;
+};
+
+export function getOrderEvents(id: number) {
+  return request<{ events: OrderEvent[] }>(`/orders/${id}/events`);
+}
+
+export function addOrderComment(id: number, comment: string) {
+  return request(`/orders/${id}/events`, { method: 'POST', body: JSON.stringify({ comment }) });
+}
+
 export function getOrderCommissions(id: number) {
   return request<CommissionResult>(`/orders/${id}/commissions`);
 }

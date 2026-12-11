@@ -55,13 +55,20 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
     }).catch(() => {});
   }
 
+  const firstKey = colOrder[0];
+  const lastKey = colOrder[colOrder.length - 1];
+  const leftOffset = onToggleSelect ? 32 : 0;
+  const stickyFor = (key: ColumnKey) =>
+    key === firstKey ? { cls: ' sticky-left', style: { left: leftOffset } as React.CSSProperties }
+    : key === lastKey ? { cls: ' sticky-right', style: { right: 0 } as React.CSSProperties }
+    : { cls: '', style: {} as React.CSSProperties };
+
   function renderCell(key: ColumnKey, o: Order) {
-    const stickyLeft = key === 'id' ? ' sticky-left' : '';
-    const stickyRight = key === 'cost' ? ' sticky-right' : '';
-    const sticky = stickyLeft || stickyRight;
+    const st = stickyFor(key);
+    const sticky = st.cls;
     switch (key) {
       case 'id':
-        return <td key={key} className={`ro-cell-id${sticky}`} style={{ fontWeight: 600 }}>
+        return <td key={key} className={`ro-cell-id${sticky}`} style={{ fontWeight: 600, ...st.style }}>
           №{o.id}{o.is_overdue && <span className="ro-overdue-dot" title="Просрочен">!</span>}
         </td>;
       case 'status': {
@@ -120,7 +127,7 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
           <span className={o.group_name ? 'ro-group-tag' : 'ro-group-empty'}>{o.group_name || '—'}</span>
         </td>;
       case 'cost':
-        return <td key={key} className={`ro-cell-price${sticky}`} style={{ fontWeight: 600 }}>
+        return <td key={key} className={`ro-cell-price${sticky}`} style={{ fontWeight: 600, ...st.style }}>
           {Math.round(Number(o.cost)) > 0 ? `${Math.round(Number(o.cost))} ₸` : '0 ₸'}
         </td>;
       default:
@@ -141,9 +148,8 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
           )}
           {colOrder.map(key => {
             const col = defaultColumns.find(c => c.key === key)!;
-            const sl = key === 'id' ? ' sticky-left' : '';
-            const sr = key === 'cost' ? ' sticky-right' : '';
-            return <th key={key} className={`${sl}${sr}`} draggable
+            const st = stickyFor(key);
+            return <th key={key} className={st.cls.trim()} draggable
               onDragStart={() => onDragColChange(key)} onDragOver={e => e.preventDefault()}
               onDrop={() => {
                 if (dragCol && dragCol !== key) {
@@ -154,7 +160,7 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
                 onDragColChange(null);
               }}
               onDragEnd={() => onDragColChange(null)}
-              style={{ cursor: 'grab', opacity: dragCol === key ? 0.4 : 1, transition: 'opacity 0.15s' }}
+              style={{ ...st.style, cursor: 'grab', opacity: dragCol === key ? 0.4 : 1, transition: 'opacity 0.15s' }}
               title="Перетащите чтобы изменить порядок">{col.label}</th>;
           })}
         </tr></thead>

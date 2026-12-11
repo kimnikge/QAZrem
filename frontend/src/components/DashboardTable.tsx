@@ -177,9 +177,9 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
             const priClass = o.priority !== 'normal' ? ` priority-${o.priority}` : '';
             return <tr key={o.id} className={`ro-row${o.is_overdue ? ' overdue' : ''}${priClass}${selected?.has(o.id) ? ' selected' : ''}`}
               onClick={() => onRowClick(o)}>
-              {onToggleSelect && (
+              {onToggleSelectAll && (
                 <td style={{ paddingLeft: 8 }} onClick={e => e.stopPropagation()}>
-                  <input type="checkbox" checked={selected?.has(o.id) ?? false} onChange={() => onToggleSelect(o.id)} />
+                  <input type="checkbox" checked={selected?.has(o.id) ?? false} onChange={() => onToggleSelect?.(o.id)} />
                 </td>
               )}
               {colOrder.map(key => renderCell(key, o))}</tr>;

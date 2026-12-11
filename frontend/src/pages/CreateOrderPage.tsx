@@ -34,6 +34,12 @@ export function CreateOrderPage() {
   const [selectedServices, setSelectedServices] = useState<Array<{ service_id: number; quantity: number; name: string; price: string; technician_id?: number | null }>>([]);
 
   useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, []);
+
+  useEffect(() => {
     getMasters().then(setMasters).catch(() => {});
     getOrderGroups().then(setGroups).catch(() => {});
     getLocations().then((rows) => setLocations(rows.filter((row) => row.is_stock_location !== false))).catch(() => {});
@@ -144,6 +150,7 @@ export function CreateOrderPage() {
           </button>
         </div>
 
+        <div className="form-scroll">
         {tab === 'general' && (
           <>
             <div className="glass-card">
@@ -315,6 +322,8 @@ export function CreateOrderPage() {
             masters={masters}
           />
         )}
+
+        </div>
 
         <div className="roapp-footer">
           <div className="roapp-footer-left">

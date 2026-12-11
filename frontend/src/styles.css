@@ -2411,37 +2411,140 @@ body.dark .ro-table td {
 
 
 /* Компактная панель как в ROApp: форма не растягивается на весь экран */
-.roapp-panel {
-  max-width: 860px;
-  margin-left: auto;
-  margin-right: 0;
+/* Панель формы заказа: узкая колонка справа, плоские секции, плотный ритм */
+.order-create {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 660px;
+  max-width: 94vw;
+  padding: 0 20px 0 24px;
+  background: var(--card-bg);
+  border-left: 1px solid var(--border);
+  box-shadow: -18px 0 50px rgba(0, 0, 0, 0.14);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  z-index: 40;
 }
-.roapp-panel .glass-card {
-  padding: 12px 14px;
-  margin-bottom: 10px;
+.order-create::before {
+  content: '';
+  position: fixed;
+  inset: 0 660px 0 0;
+  background: rgba(0, 0, 0, 0.18);
+  z-index: -1;
+  pointer-events: none;
 }
-.roapp-panel .glass-label {
-  font-size: 11px;
-  margin-bottom: 2px;
+
+.order-create .page-header {
+  margin: 12px 0 4px;
+  padding: 0;
+  border: none;
 }
-.roapp-panel .glass-input,
-.roapp-panel .glass-select {
-  padding: 7px 10px;
+.order-create .page-header h2 {
+  font-size: 19px;
+  font-weight: 650;
+}
+
+.order-create .roapp-tabs {
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.order-create .roapp-tabs button {
+  padding: 8px 0;
+  margin-right: 18px;
   font-size: 13px;
 }
-.roapp-panel .glass-card-legend {
-  font-size: 12px;
-  margin-bottom: 8px;
+
+.order-create form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
-.roapp-panel .page-header {
-  margin-bottom: 8px;
+.order-create .form-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+  padding-bottom: 8px;
 }
+
+/* Секции — плоские, без рамок и теней */
+.order-create .glass-card {
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  padding: 12px 0 14px;
+  margin: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: none;
+}
+.order-create .glass-card::before,
+.order-create .glass-card::after { display: none !important; content: none !important; }
+.order-create .glass-card:hover { box-shadow: none; transform: none; }
+.order-create .glass-card-legend {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 650;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.order-create .glass-label { font-size: 11px; color: var(--text-muted); margin-bottom: 3px; }
+.order-create .glass-input,
+.order-create .glass-select {
+  height: 34px;
+  padding: 0 10px;
+  font-size: 13px;
+  border-radius: 7px;
+  background: var(--bg);
+}
+.order-create .glass-textarea {
+  font-size: 13px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: var(--bg);
+}
+.order-create .glass-search { height: 36px; font-size: 13px; }
+.order-create .glass-grid { gap: 8px; }
+.order-create .glass-grid-2,
+.order-create .glass-grid-3 { gap: 8px 10px; }
+.order-create .glass-grid[style*="margin-top"],
+.order-create [style*="marginTop"] { margin-top: 8px !important; }
+
+.order-create .roapp-footer {
+  position: relative;
+  margin-top: 0;
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--card-bg);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.06);
+  flex-wrap: nowrap;
+}
+.order-create .roapp-footer-left,
+.order-create .roapp-footer-right { gap: 8px; flex-wrap: nowrap; }
+.order-create .roapp-footer .glass-btn,
+.order-create .roapp-footer button {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
 @media (max-width: 900px) {
-  .roapp-panel { max-width: none; }
+  .order-create { max-width: none; border-left: none; padding-right: 0; }
 }
 
 /* ===== Форма заказа и список в стиле ROApp ===== */
-.order-create { padding-bottom: 96px; }
 
 .roapp-tabs {
   display: flex;

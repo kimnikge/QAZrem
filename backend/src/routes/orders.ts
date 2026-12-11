@@ -63,7 +63,9 @@ const orderCommonFields = {
   appearance: z.string().optional().or(z.literal('')),
   manager_notes: z.string().optional().or(z.literal('')),
   order_type: z.enum(['paid', 'warranty']).optional(),
-  image_url: z.string().optional().or(z.literal(''))
+  image_url: z.string().optional().or(z.literal('')),
+  is_urgent: z.boolean().optional(),
+  prepayment: z.number().min(0).optional(),
 };
 
 const createOrderWithNewDeviceSchema = z.object({
@@ -269,7 +271,8 @@ ordersRouter.get('/:id([0-9]+)', async (req, res, next) => {
         o.master_commission_pct, o.group_id, o.location_id,
         o.created_at, o.completed_at,
         o.password, o.face_id, o.completeness, o.condition, o.appearance, o.manager_notes, o.order_type,
-        o.image_url,
+        o.is_urgent, o.prepayment,
+        o.image_url, o.is_urgent, o.prepayment,
         (SELECT COALESCE(SUM(p.amount), 0) FROM payments p
           WHERE p.order_id = o.id AND p.refunded_at IS NULL) AS paid_total,
         os.name AS status_name, os.slug AS status_slug, os.is_final,
@@ -482,7 +485,7 @@ ordersRouter.patch('/:id([0-9]+)', requireRole('admin', 'master'), async (req, r
       const orderFieldKeys = ['cost', 'estimated_cost', 'discount', 'diagnosis', 'issue_description',
         'internal_comment', 'master_id', 'master_commission_pct', 'deadline', 'priority', 'source', 'group_id',
         'password', 'face_id', 'completeness', 'condition', 'appearance', 'manager_notes', 'order_type',
-        'image_url'];
+        'image_url', 'is_urgent', 'prepayment'];
 
       for (const key of orderFieldKeys) {
         const value = (input as Record<string, unknown>)[key];
@@ -899,4 +902,33 @@ ordersRouter.delete('/:id([0-9]+)/services/:sid([0-9]+)', requireRole('admin', '
 
     res.json({ message: `Услуга "${removedName}" убрана из заказа` });
   } catch (error) { next(error); }
+});
+// ============================================================
+// DELETE /orders/:id — удаление заказа (только админ)
+// Дочерние строки удаляются вручную: FK объявлены без каскада.
+// ============================================================
+ordersRouter.delete('/:id([0-9]+)', requireRole('admin'), async (req, res, next) => {
+  const client = await pool.connect();
+  try {
+    const id = parseInt(req.params.id);
+    await client.query('BEGIN');
+    const exists = await client.query('SELECT id FROM orders WHERE id = $1', [id]);
+    if (exists.rows.length === 0) throw new NotFoundError('Заказ');
+
+    await client.query('DELETE FROM part_movements WHERE order_id = $1', [id]);
+    await client.query('DELETE FROM payments WHERE order_id = $1', [id]);
+    await client.query('DELETE FROM expenses WHERE order_id = $1', [id]);
+    await client.query('DELETE FROM reservations WHERE order_id = $1', [id]);
+    await client.query('DELETE FROM order_parts WHERE order_id = $1', [id]);
+    await client.query('DELETE FROM order_history WHERE order_id = $1', [id]);
+    await client.query('DELETE FROM orders WHERE id = $1', [id]);
+
+    await client.query('COMMIT');
+    res.json({ message: 'Заказ удалён' });
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch { /* соединение уже потеряно */ }
+    next(error);
+  } finally {
+    client.release();
+  }
 });

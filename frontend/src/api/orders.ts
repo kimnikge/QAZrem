@@ -28,6 +28,8 @@ export type Order = {
   manager_notes: string | null;
   order_type: string;
   image_url: string | null;
+  is_urgent?: boolean;
+  prepayment?: string | number;
 };
 
 export type OrderListResponse = { orders: Order[]; total: number; limit: number; offset: number };
@@ -90,7 +92,13 @@ export type CreateOrderInput = {
   manager_notes?: string;
   order_type?: 'paid' | 'warranty';
   image_url?: string;
+  is_urgent?: boolean;
+  prepayment?: number;
 };
+
+export function deleteOrder(id: number) {
+  return request(`/orders/${id}`, { method: "DELETE" });
+}
 
 export function createOrder(input: CreateOrderInput) {
   return request<{ id: number }>('/orders', { method: 'POST', body: JSON.stringify(input) });

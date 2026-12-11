@@ -125,6 +125,8 @@ export interface OrderBase {
   appearance: string | null;
   manager_notes: string | null;
   order_type: 'paid' | 'warranty';
+  is_urgent?: boolean;
+  prepayment?: number | string;
   image_url: string | null;
 }
 

@@ -89,6 +89,8 @@ export function CreateOrderPage() {
         appearance: form.appearance || undefined,
         manager_notes: form.manager_notes || undefined,
         order_type: form.order_type || undefined,
+        is_urgent: form.is_urgent === true,
+        prepayment: form.prepayment ? Number(form.prepayment) : 0,
         image_url: form.image_url || undefined,
         client: { ...form.client, email: form.client.email || undefined, address: form.client.address || undefined },
         device: { ...form.device, serial_number: form.device.serial_number || undefined, color: form.device.color || undefined },
@@ -259,6 +261,22 @@ export function CreateOrderPage() {
                 </label>
               </div>
               <textarea className="glass-textarea" placeholder="Заметки менеджера (видны только сотрудникам)" value={form.manager_notes || ''} onChange={e => setForm(p => ({ ...p, manager_notes: e.target.value }))} rows={2} style={{ marginTop: 8 }} />
+            </div>
+
+            <div className="glass-card">
+              <div className="glass-card-legend">Дополнительная информация</div>
+              <div className="glass-grid glass-grid-2">
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, cursor: 'pointer' }}>
+                  <input type="checkbox" checked={form.is_urgent === true} onChange={e => setForm(prev => ({ ...prev, is_urgent: e.target.checked }))} />
+                  Срочный заказ
+                </label>
+                <div>
+                  <label className="glass-label">Предоплата, ₸</label>
+                  <input className="glass-input" type="number" min={0} placeholder="0"
+                    value={form.prepayment ?? ''}
+                    onChange={e => setForm(prev => ({ ...prev, prepayment: e.target.value ? Number(e.target.value) : undefined }))} />
+                </div>
+              </div>
             </div>
 
             <OrderParamsCard form={form} setForm={setForm} masters={masters} locations={locations} />

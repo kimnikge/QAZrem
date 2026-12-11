@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Printer, RefreshCw, Save } from 'lucide-react';
+import { ArrowLeft, Printer, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { getOrder, getOrderStatuses, updateOrderStatus, updateOrder, getSettings, getOrderGroups,
+import { getOrder, getOrderStatuses, updateOrderStatus, updateOrder, deleteOrder, getSettings, getOrderGroups,
   type OrderDetail, type AvailableStatus, type SettingsData, type OrderGroup } from '../api';
 import { OrderInfoCard } from '../components/OrderInfoCard';
 import { OrderPaymentsCard } from '../components/OrderPaymentsCard';
@@ -81,6 +81,13 @@ export function OrderDetailPage() {
     catch (err) { setError(err instanceof Error ? err.message : 'Ошибка смены статуса'); }
   }
 
+  async function handleDelete() {
+    if (!order) return;
+    if (!window.confirm(`Удалить заказ №${order.id}? Действие необратимо: заказ, его позиции и история будут стёрты.`)) return;
+    try { await deleteOrder(Number(id)); navigate('/'); }
+    catch (err) { setError(err instanceof Error ? err.message : 'Ошибка удаления'); }
+  }
+
   if (loading) return <div className="loading">Загрузка...</div>;
   if (error) return <div className="error-message">{error}</div>;
   if (!order) return <div className="error-message">Заказ не найден</div>;
@@ -95,6 +102,9 @@ export function OrderDetailPage() {
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="btn-icon" onClick={load}><RefreshCw size={18} /></button>
           <button className="btn-icon" onClick={() => navigate(`/print-order/${order.id}`)}><Printer size={18} /></button>
+          {user?.role === 'admin' && (
+            <button className="btn-icon" onClick={handleDelete} title="Удалить заказ"><Trash2 size={18} /></button>
+          )}
           {canEditOrder && !isFinal && (editing ? (
             <button className="btn-primary" onClick={handleSave} disabled={saving}><Save size={16} /> {saving ? 'Сохранение...' : 'Сохранить'}</button>
           ) : (

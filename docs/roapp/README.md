@@ -22,6 +22,7 @@
 | [warehouse-help-center.md](warehouse-help-center.md) | Детальный конспект 60+ статей help.roapp.io: поля, статусы, ограничения, права, отчёты; 94 ссылки | Для проектирования и проверки деталей |
 | [warehouse-ui-crawl.md](warehouse-ui-crawl.md) | Login/registration/Turnstile, карта route и вкладок склада из production-бандла, UI-паттерны | Для UI/UX и навигации |
 | [warehouse-change-plan.md](warehouse-change-plan.md) | План изменений QAZRem: что необходимо, что избыточно, как ляжет в архитектуру, этапы и оценки | Для планирования реализации |
+| [order-creation-plan.md](order-creation-plan.md) | **Создание заказа**: инвентаризация нашей формы, матрица сравнения с ROApp, визуал, бэклог «что скопировать» | Для сверки и планирования |
 
 ## Главное
 

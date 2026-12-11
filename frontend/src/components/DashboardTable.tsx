@@ -140,7 +140,7 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
       <table className={`ro-table${compact ? ' compact' : ''}`}>
         <thead><tr>
           {onToggleSelectAll && (
-            <th className="sticky-left" style={{ width: 32, paddingLeft: 8 }}>
+            <th style={{ width: 32, paddingLeft: 8 }}>
               <input type="checkbox"
                 checked={orders.length > 0 && orders.every(o => selected?.has(o.id))}
                 onChange={onToggleSelectAll} title="Выбрать все" />
@@ -170,7 +170,7 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
             return <tr key={o.id} className={`ro-row${o.is_overdue ? ' overdue' : ''}${priClass}${selected?.has(o.id) ? ' selected' : ''}`}
               onClick={() => onRowClick(o)}>
               {onToggleSelect && (
-                <td className="sticky-left" style={{ width: 32, paddingLeft: 8 }} onClick={e => e.stopPropagation()}>
+                <td style={{ width: 32, paddingLeft: 8 }} onClick={e => e.stopPropagation()}>
                   <input type="checkbox" checked={selected?.has(o.id) ?? false} onChange={() => onToggleSelect(o.id)} />
                 </td>
               )}

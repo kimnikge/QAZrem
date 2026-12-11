@@ -167,7 +167,7 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
 
   return (
     <div className="ro-table-wrap">
-      <table className={`ro-table${compact ? ' compact' : ''}`} style={{ tableLayout: 'fixed' }}>
+      <table className={`ro-table${compact ? ' compact' : ''}`} style={{ tableLayout: 'fixed', width: '100%' }}>
         <colgroup>
           {onToggleSelectAll && <col style={{ width: 40 }} />}
           {colOrder.map(key => <col key={key} style={{ width: colWidth[key] }} />)}

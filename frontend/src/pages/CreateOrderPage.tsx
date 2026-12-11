@@ -141,6 +141,8 @@ export function CreateOrderPage() {
         onSubmit={(e) => handleSubmit(e, 'create_open')}
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') e.preventDefault(); }}
       >
+        <div className="create-body">
+        <div className="create-main">
         <div className="roapp-tabs" role="tablist">
           <button type="button" role="tab" aria-selected={tab === 'general'} className={tab === 'general' ? 'active' : ''} onClick={() => setTab('general')}>
             Общая информация
@@ -154,7 +156,7 @@ export function CreateOrderPage() {
         {tab === 'general' && (
           <>
             <div className="glass-card">
-              <div className="roapp-grid-3">
+              <div className="glass-grid glass-grid-2">
                 <div>
                   <label className="glass-label">Тип заказа</label>
                   <select className="glass-select" value={form.order_type || 'paid'} onChange={e => setForm(p => ({ ...p, order_type: e.target.value as 'paid' | 'warranty' }))}>
@@ -167,14 +169,6 @@ export function CreateOrderPage() {
                   <select className="glass-select" value={form.master_id || ''} onChange={e => setForm(p => ({ ...p, master_id: e.target.value ? Number(e.target.value) : undefined }))}>
                     <option value="">— Не назначен —</option>
                     {masters.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="glass-label">Приоритет</label>
-                  <select className="glass-select" value={form.priority || 'normal'} onChange={e => setForm(p => ({ ...p, priority: e.target.value as CreateOrderInput['priority'] }))}>
-                    <option value="normal">Обычный</option>
-                    <option value="urgent">Срочный</option>
-                    <option value="critical">Критичный</option>
                   </select>
                 </div>
               </div>
@@ -198,8 +192,6 @@ export function CreateOrderPage() {
               <div className="glass-grid glass-grid-2">
                 <input className="glass-input" placeholder="Имя *" value={form.client.name} onChange={e => setClient('name', e.target.value)} required />
                 <input className="glass-input" placeholder="Телефон *" value={form.client.phone} onChange={e => setClient('phone', e.target.value)} required />
-                <input className="glass-input" placeholder="Email" type="email" value={form.client.email || ''} onChange={e => setClient('email', e.target.value)} />
-                <input className="glass-input" placeholder="Адрес" value={form.client.address || ''} onChange={e => setClient('address', e.target.value)} />
               </div>
             </div>
 
@@ -244,10 +236,6 @@ export function CreateOrderPage() {
               <div className="glass-grid glass-grid-2" style={{ marginTop: 10 }}>
                 <input className="glass-input" placeholder="Серийный номер" value={form.device.serial_number || ''} onChange={e => setDevice('serial_number', e.target.value)} />
                 <input className="glass-input" placeholder="Цвет" value={form.device.color || ''} onChange={e => setDevice('color', e.target.value)} />
-              </div>
-              <div style={{ marginTop: 10 }}>
-                <input className="glass-input" placeholder="Ссылка на фото устройства (URL)" value={form.image_url || ''}
-                  onChange={e => setForm(p => ({ ...p, image_url: e.target.value }))} />
               </div>
               {groups.length > 0 && (
                 <div style={{ marginTop: 10 }}>
@@ -323,6 +311,24 @@ export function CreateOrderPage() {
           />
         )}
 
+        </div>
+        </div>
+
+        <aside className="create-side">
+          <div className="ticket-side-tabs">
+            <button type="button" className="roapp-tab active">Все события</button>
+            <button type="button" className="roapp-tab">Комментарии</button>
+          </div>
+          <div className="create-side-empty">
+            <div style={{ fontSize: 13, color: 'var(--text-muted)', textAlign: 'center', padding: '28px 12px' }}>
+              Здесь пока ничего нет.<br />События появятся после создания заказа.
+            </div>
+          </div>
+          <div className="ticket-comment">
+            <input className="glass-input" placeholder="Комментарий…" disabled title="Доступно после создания заказа" />
+            <button type="button" className="btn-secondary" disabled>Добавить</button>
+          </div>
+        </aside>
         </div>
 
         <div className="roapp-footer">

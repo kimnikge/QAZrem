@@ -96,6 +96,21 @@ export type CreateOrderInput = {
   prepayment?: number;
 };
 
+export type CommissionLine = {
+  kind: 'service' | 'part'; ref_id: number; name: string; quantity: number;
+  amount: number; profit: number; employee_id: number | null; employee_name: string | null;
+  calc_base: 'amount' | 'profit'; percent: number; commission: number; rule_source: string;
+};
+export type CommissionResult = {
+  lines: CommissionLine[];
+  by_employee: Array<{ employee_id: number | null; employee_name: string | null; total: number }>;
+  total: number;
+};
+
+export function getOrderCommissions(id: number) {
+  return request<CommissionResult>(`/orders/${id}/commissions`);
+}
+
 export function deleteOrder(id: number) {
   return request(`/orders/${id}`, { method: "DELETE" });
 }

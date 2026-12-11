@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Printer, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { getOrder, getOrderStatuses, updateOrderStatus, updateOrder, deleteOrder, getSettings, getOrderGroups,
-  type OrderDetail, type AvailableStatus, type SettingsData, type OrderGroup } from '../api';
+import { getOrder, getOrderStatuses, updateOrderStatus, updateOrder, deleteOrder, getSettings, getOrderGroups, getOrderCommissions,
+  type OrderDetail, type AvailableStatus, type SettingsData, type OrderGroup, type CommissionResult } from '../api';
 import { OrderInfoCard } from '../components/OrderInfoCard';
 import { OrderPaymentsCard } from '../components/OrderPaymentsCard';
 import { OrderPartsSection } from '../components/OrderPartsSection';
@@ -30,6 +30,7 @@ export function OrderDetailPage() {
   const [editGroupId, setEditGroupId] = useState('');
   const [settings, setSettings] = useState<SettingsData | null>(null);
   const [groups, setGroups] = useState<OrderGroup[]>([]);
+  const [commissions, setCommissions] = useState<CommissionResult | null>(null);
 
   async function load() {
     if (!id) return;
@@ -43,6 +44,7 @@ export function OrderDetailPage() {
       setEditGroupId(o.group_id ? String(o.group_id) : '');
       getSettings().then(setSettings).catch(() => {});
       getOrderGroups().then(setGroups).catch(() => {});
+      getOrderCommissions(Number(id)).then(setCommissions).catch(() => {});
     } catch (err) { setError(err instanceof Error ? err.message : 'Ошибка загрузки'); }
     finally { setLoading(false); }
   }
@@ -114,6 +116,36 @@ export function OrderDetailPage() {
       </div>
 
       <div className="detail-grid">
+        {commissions && commissions.lines.length > 0 && (
+          <div className="detail-card">
+            <h3 className="detail-card-title">Комиссии по заказу</h3>
+            <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 10 }}>
+              {commissions.by_employee.map(e => (
+                <div key={String(e.employee_id)} style={{ fontSize: 14 }}>
+                  <strong>{e.employee_name || 'Без сотрудника'}</strong>
+                  <span style={{ color: 'var(--text-muted)' }}> · {e.total.toLocaleString('ru-RU')} ₸</span>
+                </div>
+              ))}
+              <div style={{ marginLeft: 'auto', fontWeight: 600 }}>Итого: {commissions.total.toLocaleString('ru-RU')} ₸</div>
+            </div>
+            <table className="ro-table" style={{ fontSize: 12 }}>
+              <thead><tr><th>Позиция</th><th>Сумма</th><th>Прибыль</th><th>База</th><th>%</th><th>Комиссия</th><th>Правило</th></tr></thead>
+              <tbody>
+                {commissions.lines.map((line, i) => (
+                  <tr key={i}>
+                    <td>{line.name}</td>
+                    <td>{line.amount.toLocaleString('ru-RU')} ₸</td>
+                    <td>{line.profit.toLocaleString('ru-RU')} ₸</td>
+                    <td>{line.calc_base === 'profit' ? 'прибыль' : 'сумма'}</td>
+                    <td>{line.percent}%</td>
+                    <td style={{ fontWeight: 600 }}>{line.commission.toLocaleString('ru-RU')} ₸</td>
+                    <td style={{ color: 'var(--text-muted)' }}>{line.rule_source}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
         <OrderInfoCard order={order} editing={editing}
           editCost={editCost} onEditCost={setEditCost} editDiscount={editDiscount} onEditDiscount={setEditDiscount}
           editDiagnosis={editDiagnosis} onEditDiagnosis={setEditDiagnosis} editComment={editComment} onEditComment={setEditComment}

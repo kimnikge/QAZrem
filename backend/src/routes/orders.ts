@@ -17,6 +17,7 @@ import { depositBatchStock, createReturnBatch } from '../lib/part-batch-stock.js
 import { hasPermission } from '../lib/permissions.js';
 import { STATUS_TRANSITIONS } from '../types/domain.js';
 import { createNotification, checkStockAlerts } from '../services/notifications.service.js';
+import { computeOrderCommissions } from '../services/commission.service.js';
 
 export const ordersRouter = Router();
 
@@ -905,6 +906,18 @@ ordersRouter.delete('/:id([0-9]+)/services/:sid([0-9]+)', requireRole('admin', '
     res.json({ message: `Услуга "${removedName}" убрана из заказа` });
   } catch (error) { next(error); }
 });
+// ============================================================
+// GET /orders/:id/commissions — расчёт комиссий по заказу
+// ============================================================
+ordersRouter.get('/:id([0-9]+)/commissions', requireAuth, async (req, res, next) => {
+  try {
+    const result = await computeOrderCommissions(parseInt(req.params.id));
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
 // ============================================================
 // DELETE /orders/:id — удаление заказа (только админ)
 // Дочерние строки удаляются вручную: FK объявлены без каскада.

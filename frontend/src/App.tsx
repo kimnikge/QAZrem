@@ -73,7 +73,7 @@ function AppRoutes() {
       <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
         <Route path="/" element={<DashboardPage />} />
         <Route path="/create-order" element={<CreateOrderRoute><><DashboardPage /><CreateOrderPage /></></CreateOrderRoute>} />
-        <Route path="/orders/:id" element={<OrderDetailPage />} />
+        <Route path="/orders/:id" element={<ProtectedRoute><><DashboardPage /><OrderDetailPage /></></ProtectedRoute>} />
         <Route path="/print-order/:id" element={<PrintOrderPage />} />
         <Route path="/parts" element={<Navigate to="/warehouse/stock" replace />} />
         <Route path="/warehouse" element={<WarehouseLayout />}>

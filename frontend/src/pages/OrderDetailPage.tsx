@@ -67,6 +67,12 @@ export function OrderDetailPage() {
 
   useEffect(() => { load(); }, [id]);
 
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, []);
+
   async function handleSave() {
     if (!order) return;
     setSaving(true);
@@ -128,7 +134,7 @@ export function OrderDetailPage() {
   })();
 
   return (
-    <div className="ticket-page">
+    <div className="ticket-page order-panel">
       <div className="page-header ticket-head">
         <Link to="/" className="btn-icon" title="К списку заказов"><ArrowLeft size={20} /></Link>
         <h2 style={{ margin: 0 }}>Заказ №{order.id}</h2>

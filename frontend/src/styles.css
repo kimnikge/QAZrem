@@ -2281,6 +2281,30 @@ body.dark .ro-table td {
 
 .ticket-total { text-align: right; }
 
+
+
+.order-panel { display: flex; flex-direction: column; overflow: hidden; }
+.order-panel.ticket-page { padding-bottom: 0; }
+.order-panel .ticket-layout { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 8px; }
+.order-panel .ticket-footer { position: static; margin-top: 0; flex-shrink: 0; }
+
+/* Карточка заказа — панель справа поверх списка, как в ROApp */
+.order-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(1180px, 97vw);
+  background: var(--bg);
+  box-shadow: -18px 0 50px rgba(0, 0, 0, 0.16);
+  overflow-y: auto;
+  z-index: 40;
+  padding: 0 20px 20px;
+}
+@media (max-width: 900px) {
+  .order-panel { width: 100vw; padding: 0 12px 16px; }
+}
+
 .ticket-page { padding-bottom: 72px; }
 .ticket-head { display: flex; align-items: center; gap: 12px; }
 

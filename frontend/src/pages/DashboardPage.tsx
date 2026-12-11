@@ -245,7 +245,7 @@ export function DashboardPage() {
 
       {loading ? <div className="loading">Загрузка...</div> : (
         view === 'board' ? (
-          <BoardView orders={orders} canChangeStatus={canChangeStatus} onOrderUpdated={handleModalRefresh} onCardOpen={o => setModalOrder(o)} />
+          <BoardView orders={orders} canChangeStatus={canChangeStatus} onOrderUpdated={handleModalRefresh} onCardOpen={o => navigate(`/orders/${o.id}`)} />
         ) : (
           <>
           {selectedIds.size > 0 && (
@@ -267,7 +267,7 @@ export function DashboardPage() {
             onToggleSelectAll={() => setSelectedIds(prev => prev.size === orders.length ? new Set() : new Set(orders.map(o => o.id)))}
             statusDropdownId={statusDropdownId} canChangeStatus={canChangeStatus}
             onColOrderChange={setColOrder} onDragColChange={setDragCol}
-            onStatusDropdownChange={setStatusDropdownId} onStatusChange={handleQuickStatusChange} onRowClick={o => setModalOrder(o)} />
+            onStatusDropdownChange={setStatusDropdownId} onStatusChange={handleQuickStatusChange} onRowClick={o => navigate(`/orders/${o.id}`)} />
           </>
         )
       )}

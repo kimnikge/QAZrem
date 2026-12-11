@@ -112,6 +112,20 @@ export function OrderDetailPage() {
   const isFinal = order.status_slug === 'completed' || order.status_slug === 'cancelled';
   const statusLabel = STATUS_LABELS[order.status_slug] || order.status_name;
   const finalTotal = Math.max(0, Math.round(Number(order.cost)) - Math.round(Number(order.discount)));
+  const paidTotal = order.payments.filter(p => !p.refunded_at).reduce((sum, p) => sum + Math.round(Number(p.amount)), 0);
+
+  // Лента событий как в ROApp: сгруппирована по датам
+  const eventGroups = (() => {
+    const visible = events.filter(e => eventTab === 'all' || e.kind === 'comment');
+    const groups: Array<{ date: string; items: OrderEvent[] }> = [];
+    for (const e of visible) {
+      const date = new Date(e.created_at).toLocaleDateString('ru-RU', { day: '2-digit', month: 'long' });
+      const last = groups[groups.length - 1];
+      if (last && last.date === date) last.items.push(e);
+      else groups.push({ date, items: [e] });
+    }
+    return groups;
+  })();
 
   return (
     <div className="ticket-page">
@@ -171,9 +185,9 @@ export function OrderDetailPage() {
         <div className="ticket-main">
           <div className="roapp-tabs" role="tablist">
             {([
-              ['general', 'Общая информация'],
-              ['items', 'Работы и товары'],
-              ['payments', 'Счета и оплата'],
+              ['general', 'Информация о заказе'],
+              ['items', 'Услуги и товары'],
+              ['payments', 'Счета и платежи'],
               ['files', 'Файлы'],
             ] as const).map(([key, label]) => (
               <button key={key} type="button" role="tab" aria-selected={tab === key}
@@ -326,23 +340,41 @@ export function OrderDetailPage() {
           </div>
 
           <div className="ticket-timeline">
-            {events.filter(e => eventTab === 'all' || e.kind === 'comment').map(e => (
-              <div key={e.id} className="ticket-event">
-                <div className="ticket-event-head">
-                  <span className="ticket-event-kind">
-                    {e.kind === 'created' ? 'Создан' : e.kind === 'status' ? String(e.new_value) : e.kind === 'field' ? e.field : e.kind === 'comment' ? 'Комментарий' : 'Позиция'}
-                  </span>
-                  <span className="ticket-event-time">{new Date(e.created_at).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
-                </div>
-                <div className="ticket-event-body">
-                  {e.kind === 'created' && 'Заказ создан'}
-                  {e.kind === 'status' && <>Статус → <strong>{e.new_value}</strong>{e.comment ? ` · ${e.comment}` : ''}</>}
-                  {e.kind === 'field' && <>Новое значение: <code>{e.new_value}</code></>}
-                  {e.kind === 'part_added' && <>Запчасть: {e.new_value}</>}
-                  {e.kind === 'part_removed' && <>Удалена: {e.new_value}</>}
-                  {e.kind === 'comment' && <em>{e.comment}</em>}
-                </div>
-                <div className="ticket-event-author">{e.user_name || '—'}</div>
+            {eventGroups.map(group => (
+              <div key={group.date} className="ticket-day">
+                <div className="ticket-day-title">{group.date}</div>
+                {group.items.map(e => (
+                  <div key={e.id} className="ticket-ev">
+                    <span className={`ticket-ev-dot ${e.kind}`} />
+                    <div className="ticket-ev-body">
+                      <div className="ticket-ev-row">
+                        <span className={`ticket-ev-badge ${e.kind}`}>
+                          {e.kind === 'created' ? 'Создан'
+                            : e.kind === 'status' ? (STATUS_LABELS[String(e.new_value)] || String(e.new_value))
+                            : e.kind === 'field' ? 'Изменено'
+                            : e.kind === 'comment' ? 'Комментарий'
+                            : e.kind === 'part_added' ? 'Запчасть добавлена'
+                            : e.kind === 'part_removed' ? 'Запчасть убрана'
+                            : 'Событие'}
+                        </span>
+                        <span className="ticket-ev-time">
+                          {new Date(e.created_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </div>
+                      <div className="ticket-ev-text">
+                        {e.kind === 'created' && `Платный от ${e.user_name || '—'}`}
+                        {e.kind === 'status' && <>{e.comment ? e.comment : `Статус → ${e.new_value}`}</>}
+                        {e.kind === 'field' && <>{e.field}: <code>{e.new_value}</code></>}
+                        {e.kind === 'part_added' && <>{e.new_value}</>}
+                        {e.kind === 'part_removed' && <>{e.new_value}</>}
+                        {e.kind === 'comment' && <em>{e.comment}</em>}
+                      </div>
+                      {e.kind !== 'comment' && (
+                        <div className="ticket-ev-meta">{order.brand} {order.model}</div>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
             ))}
             {events.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>Пока пусто</div>}
@@ -363,15 +395,28 @@ export function OrderDetailPage() {
       </div>
 
       <div className="ticket-footer">
-        <button type="button" className="btn-secondary" onClick={() => navigate('/')}>К списку</button>
-        {canEditOrder && !isFinal && (
-          editing ? (
-            <button className="btn-primary" onClick={handleSave} disabled={saving}><Save size={16} /> {saving ? 'Сохранение...' : 'Сохранить'}</button>
-          ) : (
-            <button className="btn-secondary" onClick={() => setEditing(true)}>Редактировать</button>
-          )
+        {editing ? (
+          <>
+            <button type="button" className="btn-primary" disabled={saving}
+              onClick={async () => { await handleSave(); navigate('/'); }}>
+              {saving ? 'Сохранение...' : 'Сохранить и закрыть'}
+            </button>
+            <button type="button" className="btn-secondary" onClick={handleSave} disabled={saving}>
+              <Save size={16} /> Сохранить
+            </button>
+          </>
+        ) : (
+          <>
+            {canEditOrder && !isFinal && (
+              <button type="button" className="btn-primary" onClick={() => setEditing(true)}>Редактировать</button>
+            )}
+            <button type="button" className="btn-secondary" onClick={() => navigate('/')}>К списку</button>
+          </>
         )}
-        <div className="ticket-total">Итого <strong>{finalTotal.toLocaleString('ru-RU')} ₸</strong></div>
+        <div className="ticket-total">
+          <div>Оплачено <strong>{paidTotal.toLocaleString('ru-RU')} ₸</strong></div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Итого {finalTotal.toLocaleString('ru-RU')} ₸</div>
+        </div>
       </div>
     </div>
   );

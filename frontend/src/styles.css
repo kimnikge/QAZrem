@@ -2222,6 +2222,62 @@ body.dark .ro-table td {
 
 
 /* ===== Карточка заказа в компоновке ROApp ===== */
+
+/* Таймлайн событий как в ROApp */
+.ticket-head { position: relative; z-index: 30; }
+
+.ticket-day { position: relative; padding-left: 16px; }
+.ticket-day + .ticket-day { margin-top: 8px; }
+.ticket-day::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 20px;
+  bottom: 0;
+  width: 2px;
+  background: var(--border);
+}
+.ticket-day-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin: 2px 0 8px;
+}
+
+.ticket-ev { position: relative; margin-bottom: 12px; }
+.ticket-ev-dot {
+  position: absolute;
+  left: -16px;
+  top: 4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--card-bg);
+  background: var(--text-muted);
+}
+.ticket-ev-dot.status { background: #1a73e8; }
+.ticket-ev-dot.created { background: var(--primary); }
+.ticket-ev-dot.comment { background: #22c55e; }
+.ticket-ev-dot.field { background: #9aa0a6; }
+
+.ticket-ev-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ticket-ev-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+}
+.ticket-ev-badge.status { background: rgba(26, 115, 232, 0.12); color: #1a73e8; }
+.ticket-ev-badge.created { background: rgba(200, 74, 30, 0.12); color: var(--primary); }
+.ticket-ev-badge.comment { background: rgba(34, 197, 94, 0.12); color: #16a34a; }
+.ticket-ev-time { font-size: 11px; color: var(--text-muted); }
+.ticket-ev-text { font-size: 13px; margin-top: 3px; }
+.ticket-ev-meta { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+.ticket-total { text-align: right; }
+
 .ticket-page { padding-bottom: 72px; }
 .ticket-head { display: flex; align-items: center; gap: 12px; }
 

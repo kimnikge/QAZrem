@@ -100,6 +100,7 @@ export type CommissionLine = {
   kind: 'service' | 'part'; ref_id: number; name: string; quantity: number;
   amount: number; profit: number; employee_id: number | null; employee_name: string | null;
   calc_base: 'amount' | 'profit'; percent: number; commission: number; rule_source: string;
+  chain: Array<{ role: string; percent: number; base: number; commission: number; remaining: number; employee_id: number | null; employee_name: string | null }>;
 };
 export type CommissionResult = {
   lines: CommissionLine[];

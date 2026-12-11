@@ -215,7 +215,7 @@ export function OrderDetailPage() {
                     <div style={{ marginLeft: 'auto', fontWeight: 600 }}>Итого: {commissions.total.toLocaleString('ru-RU')} ₸</div>
                   </div>
                   <table className="ro-table" style={{ fontSize: 12 }}>
-                    <thead><tr><th>Позиция</th><th>Сумма</th><th>Прибыль</th><th>База</th><th>%</th><th>Комиссия</th><th>Правило</th></tr></thead>
+                    <thead><tr><th>Позиция</th><th>Сумма</th><th>Прибыль</th><th>База</th><th>%</th><th>Комиссия</th><th>Правило</th><th>Каскад</th></tr></thead>
                     <tbody>
                       {commissions.lines.map((line, i) => (
                         <tr key={i}>
@@ -226,6 +226,9 @@ export function OrderDetailPage() {
                           <td>{line.percent}%</td>
                           <td style={{ fontWeight: 600 }}>{line.commission.toLocaleString('ru-RU')} ₸</td>
                           <td style={{ color: 'var(--text-muted)' }}>{line.rule_source}</td>
+                          <td style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+                            {line.chain.length === 0 ? '—' : line.chain.map(s => `${s.role} ${s.percent}%→${s.commission}`).join(' · ')}
+                          </td>
                         </tr>
                       ))}
                     </tbody>

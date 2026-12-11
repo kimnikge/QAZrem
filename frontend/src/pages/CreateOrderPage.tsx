@@ -1,10 +1,21 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createOrder, getMasters, getLocations, getOrderGroups, type CreateOrderInput, type Location, type OrderGroup } from '../api';
-import { Plus, UserPlus } from 'lucide-react';
+import { useEffect } from 'react';
+import { Plus, UserPlus, Wrench, Package, X } from 'lucide-react';
 import { OrderPartsTab } from '../components/OrderPartsTab';
 import { OrderParamsCard } from '../components/OrderParamsCard';
 import { useOrderAutocomplete } from '../hooks/useOrderAutocomplete';
+
+const EMPTY_FORM: CreateOrderInput = {
+  client: { name: '', phone: '', email: '', address: '' },
+  device: { brand: '', model: '', imei: '', serial_number: '', color: '' },
+  issue_description: '',
+  source: 'звонок',
+};
+
+type SubmitMode = 'create' | 'create_open' | 'create_new';
+type Tab = 'general' | 'items';
 
 export function CreateOrderPage() {
   const navigate = useNavigate();
@@ -14,12 +25,8 @@ export function CreateOrderPage() {
 
   const ac = useOrderAutocomplete();
 
-  const [form, setForm] = useState<CreateOrderInput>({
-    client: { name: '', phone: '', email: '', address: '' },
-    device: { brand: '', model: '', imei: '', serial_number: '', color: '' },
-    issue_description: '',
-    source: 'звонок',
-  });
+  const [tab, setTab] = useState<Tab>('general');
+  const [form, setForm] = useState<CreateOrderInput>({ ...EMPTY_FORM, client: { ...EMPTY_FORM.client }, device: { ...EMPTY_FORM.device } });
   const [error, setError] = useState('');
   const [selectedParts, setSelectedParts] = useState<Array<{ part_id: number; quantity: number; name: string; sku: string; selling_price: string; location_id: number }>>([]);
   const [selectedServices, setSelectedServices] = useState<Array<{ service_id: number; quantity: number; name: string; price: string }>>([]);
@@ -30,6 +37,16 @@ export function CreateOrderPage() {
     getLocations().then((rows) => setLocations(rows.filter((row) => row.is_stock_location !== false))).catch(() => {});
   }, []);
 
+  const itemsTotal = useMemo(() => {
+    const parts = selectedParts.reduce((sum, p) => sum + Number(p.selling_price) * p.quantity, 0);
+    const services = selectedServices.reduce((sum, s) => sum + Number(s.price) * s.quantity, 0);
+    return parts + services;
+  }, [selectedParts, selectedServices]);
+
+  const isDirty = Boolean(
+    form.client.name || form.client.phone || form.device.imei || form.issue_description || selectedParts.length || selectedServices.length,
+  );
+
   function setClient(f: 'name' | 'phone' | 'email' | 'address', v: string) {
     setForm(p => ({ ...p, client: { ...p.client, [f]: v } }));
   }
@@ -37,9 +54,19 @@ export function CreateOrderPage() {
     setForm(p => ({ ...p, device: { ...p.device, [f]: v } }));
   }
 
-  type SubmitMode = 'create' | 'create_open' | 'create_new';
+  function resetForm() {
+    setForm({ ...EMPTY_FORM, client: { ...EMPTY_FORM.client }, device: { ...EMPTY_FORM.device } });
+    setSelectedParts([]);
+    setSelectedServices([]);
+    ac.clearClient();
+  }
 
-  async function handleSubmit(e: FormEvent, mode: SubmitMode) {
+  function handleCancel() {
+    if (isDirty && !window.confirm('Данные заказа не сохранены. Выйти без сохранения?')) return;
+    navigate('/');
+  }
+
+  async function handleSubmit(e: FormEvent | { preventDefault: () => void }, mode: SubmitMode) {
     e.preventDefault();
     setError('');
     try {
@@ -69,11 +96,11 @@ export function CreateOrderPage() {
       const res = await createOrder(payload);
       if (mode === 'create_open') {
         navigate('/orders/' + res.id);
+      } else if (mode === 'create') {
+        navigate('/');
       } else {
-        setForm({ client: { name: '', phone: '', email: '', address: '' }, device: { brand: '', model: '', imei: '', serial_number: '', color: '' }, issue_description: '', source: 'звонок' });
-        setSelectedParts([]);
-        ac.clearClient();
-        if (mode === 'create') navigate('/');
+        resetForm();
+        setTab('general');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ошибка создания');
@@ -81,128 +108,186 @@ export function CreateOrderPage() {
   }
 
   return (
-    <div>
-      <div className="page-header"><h2>Новый заказ</h2></div>
+    <div className="order-create">
+      <div className="page-header">
+        <h2>Новый заказ</h2>
+        <button type="button" className="icon-btn" onClick={handleCancel} title="Закрыть"><X size={18} /></button>
+      </div>
+
       {error && <div className="glass-error">⚠ {error}</div>}
-      <form onSubmit={(e) => handleSubmit(e, 'create_open')} className="glass-form">
-        <div className="glass-card">
-          <div className="glass-card-legend">Клиент</div>
-          <div style={{ position: 'relative', marginBottom: 14 }}>
-            <input type="text" value={ac.clientQuery} onChange={e => ac.handleClientSearch(e.target.value)}
-              onFocus={() => ac.clientSuggestions.length > 0 && ac.hideSuggestions} onBlur={ac.hideSuggestions}
-              placeholder="🔍 Введите имя, телефон или IMEI для поиска..." autoFocus className="glass-search" />
-            {ac.selectedClientId && <button type="button" onClick={() => { const c = ac.clearClient(); setForm(p => ({ ...p, client: c })); }}
-              style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#9aa0a6', fontSize: 20, lineHeight: 1 }}>×</button>}
-            {ac.showClientSuggestions && <div className="glass-suggestions">{ac.clientSuggestions.map(item => (
-              <div key={item.client.id} className="glass-suggestion-item" onMouseDown={() => { const c = ac.selectClient(item); setForm(p => ({ ...p, client: c })); }}>
-                <div style={{ fontWeight: 500, fontSize: 14 }}>{item.client.name}</div>
-                <div style={{ fontSize: 12, color: '#5f6368', marginTop: 2 }}>{item.client.phone}{item.devices.length > 0 && <span> · {item.devices.map(d => d.brand + ' ' + d.model).join(', ')}</span>}</div>
-              </div>))}</div>}
-          </div>
-          {ac.selectedClientId && <div className="glass-found-badge"><UserPlus size={14} /> Клиент найден — данные подставлены</div>}
-          <div className="glass-grid glass-grid-2">
-            <input className="glass-input" placeholder="Имя *" value={form.client.name} onChange={e => setClient('name', e.target.value)} required />
-            <input className="glass-input" placeholder="Телефон *" value={form.client.phone} onChange={e => setClient('phone', e.target.value)} required />
-            <input className="glass-input" placeholder="Email" type="email" value={form.client.email || ''} onChange={e => setClient('email', e.target.value)} />
-            <input className="glass-input" placeholder="Адрес" value={form.client.address || ''} onChange={e => setClient('address', e.target.value)} />
-          </div>
-        </div>
-        <div className="glass-card">
-          <div className="glass-card-legend">Устройство и неисправность</div>
-          <div className="glass-grid glass-grid-3">
-            <div style={{ position: 'relative' }}>
-              <input className="glass-input" placeholder="Бренд *" value={form.device.brand}
-                onChange={e => { setDevice('brand', e.target.value); ac.handleCatalogInput('brand', e.target.value); }}
-                onFocus={() => ac.handleCatalogInput('brand', form.device.brand)} onBlur={ac.hideSuggestions} required />
-              {ac.showCatalog && ac.catalogField === 'brand' && <div className="glass-suggestions">
-                {[...new Set(ac.catalogSuggestions.map(i => i.brand))].map(b => (
-                  <div key={b} className="glass-suggestion-item" onMouseDown={() => { const it = ac.catalogSuggestions.find(i => i.brand === b)!; const d = ac.selectCatalog(it); setForm(p => ({ ...p, device: { ...p.device, ...d } })); }}>{b}</div>))}</div>}
-            </div>
-            <div style={{ position: 'relative' }}>
-              <input className="glass-input" placeholder="Модель *" value={form.device.model}
-                onChange={e => { setDevice('model', e.target.value); ac.handleCatalogInput('model', e.target.value); }}
-                onFocus={() => ac.handleCatalogInput('model', form.device.model || form.device.brand)} onBlur={ac.hideSuggestions} required />
-              {ac.showCatalog && ac.catalogField === 'model' && <div className="glass-suggestions">
-                {ac.catalogSuggestions.filter(i => i.brand === form.device.brand || !form.device.brand).map((item, idx) => (
-                  <div key={idx} className="glass-suggestion-item" onMouseDown={() => { const d = ac.selectCatalog(item); setForm(p => ({ ...p, device: { ...p.device, ...d } })); }}>{item.brand} {item.model}</div>))}</div>}
-            </div>
-            <div style={{ position: 'relative' }}>
-              <input className="glass-input" placeholder="IMEI *" value={form.device.imei}
-                onChange={e => { setDevice('imei', e.target.value); ac.handleImeiInput(e.target.value); }}
-                onFocus={() => { if (form.device.imei.length >= 4) ac.handleImeiInput(form.device.imei); }} onBlur={ac.hideSuggestions} required />
-              {ac.showImei && <div className="glass-suggestions">{ac.imeiSuggestions.map(dev => (
-                <div key={dev.device_id} className="glass-suggestion-item" onMouseDown={() => { const d = ac.selectImeiDevice(dev); setForm(p => ({ ...p, client: d.client, device: { ...p.device, ...d.device, color: '' } })); }}>
-                  <strong>{dev.brand} {dev.model}</strong>
-                  <div style={{ color: '#5f6368', fontSize: 12 }}>{dev.client_name} · {dev.client_phone} · {dev.imei}</div>
-                </div>))}</div>}
-            </div>
-          </div>
-          <div className="glass-grid glass-grid-2" style={{ marginTop: 10 }}>
-            <input className="glass-input" placeholder="Серийный номер" value={form.device.serial_number || ''} onChange={e => setDevice('serial_number', e.target.value)} />
-            <input className="glass-input" placeholder="Цвет" value={form.device.color || ''} onChange={e => setDevice('color', e.target.value)} />
-          </div>
-          <div style={{ marginTop: 10 }}>
-            <input className="glass-input" placeholder="Ссылка на фото устройства (URL)" value={form.image_url || ''}
-              onChange={e => setForm(p => ({ ...p, image_url: e.target.value }))} />
-          </div>
-          {groups.length > 0 && (
-            <div style={{ marginTop: 10 }}>
-              <label className="glass-label">Группа</label>
-              <select className="glass-select" value={form.group_id || ''} onChange={e => setForm(prev => ({ ...prev, group_id: e.target.value ? Number(e.target.value) : undefined }))}>
-                <option value="">— Без группы —</option>
-                {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-              </select>
-            </div>
-          )}
-          <textarea className="glass-textarea" placeholder="Описание неисправности *" value={form.issue_description}
-            onChange={e => setForm(p => ({ ...p, issue_description: e.target.value }))} required rows={2} style={{ marginTop: 10 }} />
 
-          {/* Extended fields */}
-          <div className="glass-grid glass-grid-3" style={{ marginTop: 10 }}>
-            <input className="glass-input" placeholder="Пароль устройства" value={form.password || ''}
-              onChange={e => setForm(p => ({ ...p, password: e.target.value }))} />
-            <select className="glass-select" value={form.condition || ''}
-              onChange={e => setForm(p => ({ ...p, condition: e.target.value }))}>
-              <option value="">— Состояние —</option>
-              <option value="Отличное">Отличное</option>
-              <option value="Царапины">Царапины</option>
-              <option value="Потёртости">Потёртости</option>
-              <option value="Сколы">Сколы</option>
-              <option value="Вмятина">Вмятина</option>
-              <option value="Треснут экран">Треснут экран</option>
-              <option value="Разбит полностью">Разбит полностью</option>
-              <option value="Погнут">Погнут</option>
-            </select>
-            <select className="glass-select" value={form.order_type || 'paid'}
-              onChange={e => setForm(p => ({ ...p, order_type: e.target.value as 'paid' | 'warranty' }))}>
-              <option value="paid">Платный</option>
-              <option value="warranty">По гарантии</option>
-            </select>
-          </div>
-          <div className="glass-grid glass-grid-2" style={{ marginTop: 8 }}>
-            <input className="glass-input" placeholder="Комплектация" value={form.completeness || ''}
-              onChange={e => setForm(p => ({ ...p, completeness: e.target.value }))} />
-            <input className="glass-input" placeholder="Особый внешний вид" value={form.appearance || ''}
-              onChange={e => setForm(p => ({ ...p, appearance: e.target.value }))} />
-          </div>
-          <div style={{ marginTop: 8, display: 'flex', gap: 12, alignItems: 'center' }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
-              <input type="checkbox" checked={form.face_id || false}
-                onChange={e => setForm(p => ({ ...p, face_id: e.target.checked }))} />
-              Face ID
-            </label>
-          </div>
-          <textarea className="glass-textarea" placeholder="Заметки менеджера (видны только сотрудникам)" value={form.manager_notes || ''}
-            onChange={e => setForm(p => ({ ...p, manager_notes: e.target.value }))} rows={2} style={{ marginTop: 8 }} />
-
+      <form
+        onSubmit={(e) => handleSubmit(e, 'create_open')}
+        onKeyDown={(e) => { if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') e.preventDefault(); }}
+      >
+        <div className="roapp-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={tab === 'general'} className={tab === 'general' ? 'active' : ''} onClick={() => setTab('general')}>
+            Общая информация
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'items'} className={tab === 'items' ? 'active' : ''} onClick={() => setTab('items')}>
+            Работы и товары{selectedParts.length + selectedServices.length > 0 ? ` · ${selectedParts.length + selectedServices.length}` : ''}
+          </button>
         </div>
-        <OrderPartsTab selectedParts={selectedParts} onPartsChange={setSelectedParts} selectedServices={selectedServices} onServicesChange={setSelectedServices} locations={locations} />
-        <OrderParamsCard form={form} setForm={setForm} masters={masters} locations={locations} />
-        <div className="glass-actions">
-          <button type="button" className="glass-btn glass-btn-ghost" onClick={() => navigate('/')}>Отмена</button>
-          <button type="button" className="glass-btn glass-btn-secondary" onClick={(e) => handleSubmit(e, 'create_new')}><Plus size={16} /> Сохранить и создать ещё</button>
-          <button type="button" className="glass-btn glass-btn-secondary" onClick={(e) => handleSubmit(e, 'create')}>Создать</button>
-          <button type="submit" className="glass-btn glass-btn-primary">Создать и открыть</button>
+
+        {tab === 'general' && (
+          <>
+            <div className="glass-card">
+              <div className="roapp-grid-3">
+                <div>
+                  <label className="glass-label">Тип заказа</label>
+                  <select className="glass-select" value={form.order_type || 'paid'} onChange={e => setForm(p => ({ ...p, order_type: e.target.value as 'paid' | 'warranty' }))}>
+                    <option value="paid">Платный</option>
+                    <option value="warranty">По гарантии</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="glass-label">Менеджер</label>
+                  <select className="glass-select" value={form.master_id || ''} onChange={e => setForm(p => ({ ...p, master_id: e.target.value ? Number(e.target.value) : undefined }))}>
+                    <option value="">— Не назначен —</option>
+                    {masters.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="glass-label">Приоритет</label>
+                  <select className="glass-select" value={form.priority || 'normal'} onChange={e => setForm(p => ({ ...p, priority: e.target.value as CreateOrderInput['priority'] }))}>
+                    <option value="normal">Обычный</option>
+                    <option value="urgent">Срочный</option>
+                    <option value="critical">Критичный</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div className="glass-card">
+              <div className="glass-card-legend">Клиент</div>
+              <div style={{ position: 'relative', marginBottom: 14 }}>
+                <input type="text" value={ac.clientQuery} onChange={e => ac.handleClientSearch(e.target.value)}
+                  onBlur={ac.hideSuggestions}
+                  placeholder="🔍 Введите имя, телефон или IMEI для поиска..." autoFocus className="glass-search" />
+                {ac.selectedClientId && <button type="button" onClick={() => { const c = ac.clearClient(); setForm(p => ({ ...p, client: c })); }}
+                  style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#9aa0a6', fontSize: 20, lineHeight: 1 }}>×</button>}
+                {ac.showClientSuggestions && <div className="glass-suggestions">{ac.clientSuggestions.map(item => (
+                  <div key={item.client.id} className="glass-suggestion-item" onMouseDown={() => { const c = ac.selectClient(item); setForm(p => ({ ...p, client: c })); }}>
+                    <div style={{ fontWeight: 500, fontSize: 14 }}>{item.client.name}</div>
+                    <div style={{ fontSize: 12, color: '#5f6368', marginTop: 2 }}>{item.client.phone}{item.devices.length > 0 && <span> · {item.devices.map(d => d.brand + ' ' + d.model).join(', ')}</span>}</div>
+                  </div>))}</div>}
+              </div>
+              {ac.selectedClientId && <div className="glass-found-badge"><UserPlus size={14} /> Клиент найден — данные подставлены</div>}
+              <div className="glass-grid glass-grid-2">
+                <input className="glass-input" placeholder="Имя *" value={form.client.name} onChange={e => setClient('name', e.target.value)} required />
+                <input className="glass-input" placeholder="Телефон *" value={form.client.phone} onChange={e => setClient('phone', e.target.value)} required />
+                <input className="glass-input" placeholder="Email" type="email" value={form.client.email || ''} onChange={e => setClient('email', e.target.value)} />
+                <input className="glass-input" placeholder="Адрес" value={form.client.address || ''} onChange={e => setClient('address', e.target.value)} />
+              </div>
+            </div>
+
+            <div className="glass-card">
+              <div className="glass-card-legend">Изделие и неисправности</div>
+              <div className="glass-grid glass-grid-3">
+                <div style={{ position: 'relative' }}>
+                  <input className="glass-input" placeholder="Бренд *" value={form.device.brand}
+                    onChange={e => { setDevice('brand', e.target.value); ac.handleCatalogInput('brand', e.target.value); }}
+                    onBlur={ac.hideSuggestions} required />
+                  {ac.showCatalog && ac.catalogField === 'brand' && <div className="glass-suggestions">
+                    {[...new Set(ac.catalogSuggestions.map(i => i.brand))].map(b => (
+                      <div key={b} className="glass-suggestion-item" onMouseDown={() => { const it = ac.catalogSuggestions.find(i => i.brand === b)!; const d = ac.selectCatalog(it); setForm(p => ({ ...p, device: { ...p.device, ...d } })); }}>{b}</div>))}</div>}
+                </div>
+                <div style={{ position: 'relative' }}>
+                  <input className="glass-input" placeholder="Модель *" value={form.device.model}
+                    onChange={e => { setDevice('model', e.target.value); ac.handleCatalogInput('model', e.target.value); }}
+                    onBlur={ac.hideSuggestions} required />
+                  {ac.showCatalog && ac.catalogField === 'model' && <div className="glass-suggestions">
+                    {ac.catalogSuggestions.filter(i => i.brand === form.device.brand || !form.device.brand).map((item, idx) => (
+                      <div key={idx} className="glass-suggestion-item" onMouseDown={() => { const d = ac.selectCatalog(item); setForm(p => ({ ...p, device: { ...p.device, ...d } })); }}>{item.brand} {item.model}</div>))}</div>}
+                </div>
+                <div style={{ position: 'relative' }}>
+                  <input className="glass-input" placeholder="IMEI *" value={form.device.imei}
+                    onChange={e => { setDevice('imei', e.target.value); ac.handleImeiInput(e.target.value); }}
+                    onBlur={ac.hideSuggestions} required />
+                  {ac.showImei && <div className="glass-suggestions">{ac.imeiSuggestions.map(dev => (
+                    <div key={dev.device_id} className="glass-suggestion-item" onMouseDown={() => { const d = ac.selectImeiDevice(dev); setForm(p => ({ ...p, client: d.client, device: { ...p.device, ...d.device, color: '' } })); }}>
+                      <strong>{dev.brand} {dev.model}</strong>
+                      <div style={{ color: '#5f6368', fontSize: 12 }}>{dev.client_name} · {dev.client_phone} · {dev.imei}</div>
+                    </div>))}</div>}
+                </div>
+              </div>
+              <div className="glass-grid glass-grid-2" style={{ marginTop: 10 }}>
+                <input className="glass-input" placeholder="Серийный номер" value={form.device.serial_number || ''} onChange={e => setDevice('serial_number', e.target.value)} />
+                <input className="glass-input" placeholder="Цвет" value={form.device.color || ''} onChange={e => setDevice('color', e.target.value)} />
+              </div>
+              <div style={{ marginTop: 10 }}>
+                <input className="glass-input" placeholder="Ссылка на фото устройства (URL)" value={form.image_url || ''}
+                  onChange={e => setForm(p => ({ ...p, image_url: e.target.value }))} />
+              </div>
+              {groups.length > 0 && (
+                <div style={{ marginTop: 10 }}>
+                  <label className="glass-label">Группа</label>
+                  <select className="glass-select" value={form.group_id || ''} onChange={e => setForm(prev => ({ ...prev, group_id: e.target.value ? Number(e.target.value) : undefined }))}>
+                    <option value="">— Без группы —</option>
+                    {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                  </select>
+                </div>
+              )}
+              <textarea className="glass-textarea" placeholder="Описание неисправности *" value={form.issue_description}
+                onChange={e => setForm(p => ({ ...p, issue_description: e.target.value }))} required rows={2} style={{ marginTop: 10 }} />
+
+              <div className="glass-grid glass-grid-3" style={{ marginTop: 10 }}>
+                <input className="glass-input" placeholder="Пароль устройства" value={form.password || ''}
+                  onChange={e => setForm(p => ({ ...p, password: e.target.value }))} />
+                <select className="glass-select" value={form.condition || ''}
+                  onChange={e => setForm(p => ({ ...p, condition: e.target.value }))}>
+                  <option value="">— Состояние —</option>
+                  <option value="Отличное">Отличное</option>
+                  <option value="Царапины">Царапины</option>
+                  <option value="Потёртости">Потёртости</option>
+                  <option value="Сколы">Сколы</option>
+                  <option value="Вмятина">Вмятина</option>
+                  <option value="Треснут экран">Треснут экран</option>
+                  <option value="Разбит полностью">Разбит полностью</option>
+                  <option value="Погнут">Погнут</option>
+                </select>
+                <div />
+              </div>
+              <div className="glass-grid glass-grid-2" style={{ marginTop: 8 }}>
+                <input className="glass-input" placeholder="Комплектация" value={form.completeness || ''} onChange={e => setForm(p => ({ ...p, completeness: e.target.value }))} />
+                <input className="glass-input" placeholder="Особый внешний вид" value={form.appearance || ''} onChange={e => setForm(p => ({ ...p, appearance: e.target.value }))} />
+              </div>
+              <div style={{ marginTop: 8, display: 'flex', gap: 12, alignItems: 'center' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
+                  <input type="checkbox" checked={form.face_id || false} onChange={e => setForm(p => ({ ...p, face_id: e.target.checked }))} />
+                  Face ID
+                </label>
+              </div>
+              <textarea className="glass-textarea" placeholder="Заметки менеджера (видны только сотрудникам)" value={form.manager_notes || ''} onChange={e => setForm(p => ({ ...p, manager_notes: e.target.value }))} rows={2} style={{ marginTop: 8 }} />
+            </div>
+
+            <OrderParamsCard form={form} setForm={setForm} masters={masters} locations={locations} />
+          </>
+        )}
+
+        {tab === 'items' && (
+          <OrderPartsTab
+            selectedParts={selectedParts}
+            onPartsChange={setSelectedParts}
+            selectedServices={selectedServices}
+            onServicesChange={setSelectedServices}
+            locations={locations}
+            masterName={masters.find(m => m.id === form.master_id)?.name}
+          />
+        )}
+
+        <div className="roapp-footer">
+          <div className="roapp-footer-left">
+            <button type="button" className="glass-btn glass-btn-secondary" onClick={() => handleSubmit({ preventDefault() {} }, 'create')}>Создать</button>
+            <button type="submit" className="glass-btn glass-btn-primary">Создать и открыть</button>
+          </div>
+          <div className="roapp-footer-right">
+            <span className="roapp-total">Итого: {itemsTotal.toLocaleString('ru-RU')} ₸</span>
+            <button type="button" className="glass-btn glass-btn-secondary" onClick={() => handleSubmit({ preventDefault() {} }, 'create_new')}>
+              <Plus size={16} /> Сохранить и создать ещё
+            </button>
+            <button type="button" className="glass-btn glass-btn-ghost" onClick={handleCancel}>Отмена</button>
+          </div>
         </div>
       </form>
     </div>

@@ -2218,3 +2218,87 @@ body.dark .ro-table th {
 body.dark .ro-table td {
   border-bottom-color: rgba(255,255,255,0.08);
 }
+
+/* ===== Форма заказа и список в стиле ROApp ===== */
+.order-create { padding-bottom: 96px; }
+
+.roapp-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+  margin-bottom: 16px;
+}
+body.dark .roapp-tabs { border-bottom-color: rgba(255, 255, 255, 0.12); }
+
+.roapp-tabs button {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 10px 14px;
+  font-size: 14px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.roapp-tabs button.active {
+  color: var(--text);
+  border-bottom-color: var(--primary);
+  font-weight: 600;
+}
+
+.roapp-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.roapp-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  padding: 12px 16px;
+  background: var(--card-bg);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 12px;
+}
+body.dark .roapp-footer { border-color: rgba(255, 255, 255, 0.12); }
+
+.roapp-footer-left,
+.roapp-footer-right { display: flex; align-items: center; gap: 8px; }
+.roapp-total { font-weight: 600; margin-right: 8px; white-space: nowrap; }
+
+.icon-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--text-muted);
+  padding: 6px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+}
+.icon-btn:hover { background: rgba(0, 0, 0, 0.05); }
+
+.roapp-items-head {
+  display: grid;
+  grid-template-columns: 1fr 110px 80px 120px 32px;
+  gap: 8px;
+  padding: 0 8px 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  margin-bottom: 6px;
+}
+body.dark .roapp-items-head { border-bottom-color: rgba(255, 255, 255, 0.08); }
+
+@media (max-width: 720px) {
+  .roapp-grid-3 { grid-template-columns: 1fr; }
+  .roapp-items-head { display: none; }
+}

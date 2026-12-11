@@ -21,9 +21,11 @@ interface Props {
   selectedServices: SelectedService[];
   onServicesChange: (services: SelectedService[]) => void;
   locations?: Location[];
+  /** Мастер заказа — показываем как «Техник», как в ROApp */
+  masterName?: string;
 }
 
-export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, onServicesChange, locations = [] }: Props) {
+export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, onServicesChange, locations = [], masterName }: Props) {
   const [allParts, setAllParts] = useState<Part[]>([]);
   const [allServices, setAllServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(false);
@@ -104,7 +106,12 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
   return (
     <div className="glass-card">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
-        <div className="glass-card-legend" style={{ margin: 0 }}>Запчасти и услуги</div>
+        <div>
+          <div className="glass-card-legend" style={{ margin: 0 }}>Работы и товары</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+            Техник: {masterName || 'не назначен'}
+          </div>
+        </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button
             type="button"
@@ -163,6 +170,16 @@ export function OrderPartsTab({ selectedParts, onPartsChange, selectedServices, 
           <button type="button" className="glass-btn glass-btn-ghost" onClick={() => setPicker(null)} style={{ marginTop: 8, fontSize: 12 }}>
             Отмена
           </button>
+        </div>
+      )}
+
+      {(selectedParts.length > 0 || selectedServices.length > 0) && (
+        <div className="roapp-items-head">
+          <span>Наименование</span>
+          <span>Цена, ₸</span>
+          <span>Кол-во</span>
+          <span>Сумма, ₸</span>
+          <span />
         </div>
       )}
 

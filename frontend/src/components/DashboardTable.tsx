@@ -36,10 +36,14 @@ interface Props {
   onStatusDropdownChange: (id: number | null) => void;
   onStatusChange: (orderId: number, slug: string) => void;
   onRowClick: (order: Order) => void;
+  selected?: Set<number>;
+  onToggleSelect?: (id: number) => void;
+  onToggleSelectAll?: () => void;
 }
 
 export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropdownId,
-  canChangeStatus, onColOrderChange, onDragColChange, onStatusDropdownChange, onStatusChange, onRowClick }: Props) {
+  canChangeStatus, onColOrderChange, onDragColChange, onStatusDropdownChange, onStatusChange, onRowClick,
+  selected, onToggleSelect, onToggleSelectAll }: Props) {
 
   const [copiedImei, setCopiedImei] = useState<number | null>(null);
 
@@ -128,6 +132,13 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
     <div className="ro-table-wrap">
       <table className={`ro-table${compact ? ' compact' : ''}`}>
         <thead><tr>
+          {onToggleSelectAll && (
+            <th className="sticky-left" style={{ width: 32, paddingLeft: 8 }}>
+              <input type="checkbox"
+                checked={orders.length > 0 && orders.every(o => selected?.has(o.id))}
+                onChange={onToggleSelectAll} title="Выбрать все" />
+            </th>
+          )}
           {colOrder.map(key => {
             const col = defaultColumns.find(c => c.key === key)!;
             const sl = key === 'id' ? ' sticky-left' : '';
@@ -150,8 +161,14 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
         <tbody>
           {orders.map(o => {
             const priClass = o.priority !== 'normal' ? ` priority-${o.priority}` : '';
-            return <tr key={o.id} className={`ro-row${o.is_overdue ? ' overdue' : ''}${priClass}`}
-              onClick={() => onRowClick(o)}>{colOrder.map(key => renderCell(key, o))}</tr>;
+            return <tr key={o.id} className={`ro-row${o.is_overdue ? ' overdue' : ''}${priClass}${selected?.has(o.id) ? ' selected' : ''}`}
+              onClick={() => onRowClick(o)}>
+              {onToggleSelect && (
+                <td className="sticky-left" style={{ width: 32, paddingLeft: 8 }} onClick={e => e.stopPropagation()}>
+                  <input type="checkbox" checked={selected?.has(o.id) ?? false} onChange={() => onToggleSelect(o.id)} />
+                </td>
+              )}
+              {colOrder.map(key => renderCell(key, o))}</tr>;
           })}
         </tbody>
       </table>

@@ -48,6 +48,7 @@ export function DashboardPage() {
   const [masterFilter, setMasterFilter] = useState('');
   const [createdFrom, setCreatedFrom] = useState('');
   const [createdTo, setCreatedTo] = useState('');
+  const [search, setSearch] = useState('');
   const [masters, setMasters] = useState<Array<{ id: number; name: string }>>([]);
 
   // Собрать уникальные бренды из заказов для фильтра
@@ -70,13 +71,14 @@ export function DashboardPage() {
     if (masterFilter) p.master_id = masterFilter;
     if (createdFrom) p.created_from = createdFrom;
     if (createdTo) p.created_to = createdTo;
+    if (search.trim().length >= 3) p.search = search.trim();
     return p;
   }
 
   useEffect(() => {
     setLoading(true);
     getOrders(buildParams()).then(res => setOrders(res.orders)).catch(console.error).finally(() => setLoading(false));
-  }, [tab, groupFilter, brandFilter, modelFilter, masterFilter, createdFrom, createdTo]);
+  }, [tab, groupFilter, brandFilter, modelFilter, masterFilter, createdFrom, createdTo, search]);
 
   useEffect(() => { getOrderGroups().then(setGroups).catch(() => {}); }, []);
   useEffect(() => { getAllUsers().then(u => setMasters(u.filter(x => x.role === 'master'))).catch(() => {}); }, []);
@@ -94,6 +96,35 @@ export function DashboardPage() {
       setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status_slug: slug, status_name: STATUS_LABELS[slug] || slug } : o));
       setStatusDropdownId(null);
     } catch (err) { console.error('Ошибка смены статуса:', err); }
+  }
+
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [bulkStatus, setBulkStatus] = useState('');
+  const [bulkBusy, setBulkBusy] = useState(false);
+
+  // Шорткат «/» — фокус в поиск, как в ROApp
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      if (e.key !== '/' || target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable) return;
+      const input = document.getElementById('orders-search') as HTMLInputElement | null;
+      if (input) { e.preventDefault(); input.focus(); }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  async function applyBulkStatus() {
+    if (!bulkStatus || selectedIds.size === 0) return;
+    setBulkBusy(true);
+    try {
+      for (const id of selectedIds) {
+        await updateOrderStatus(id, bulkStatus).catch(() => {});
+      }
+      setOrders(prev => prev.map(o => selectedIds.has(o.id) ? { ...o, status_slug: bulkStatus, status_name: STATUS_LABELS[bulkStatus] || bulkStatus } : o));
+      setSelectedIds(new Set());
+      setBulkStatus('');
+    } finally { setBulkBusy(false); }
   }
 
   function handleModalRefresh() {
@@ -198,6 +229,14 @@ export function DashboardPage() {
             <option value="">Все группы</option><option value="null">Без группы</option>
             {groups.map(g => <option key={g.id} value={g.id}>{g.name} ({g.order_count})</option>)}
           </select>)}
+        <input
+          id="orders-search"
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          placeholder="Поиск · /"
+          title="Поиск по клиенту, телефону, устройству. Шорткат: /"
+          style={{ padding: '6px 12px', border: '1px solid var(--border)', borderRadius: 6, fontSize: 13, background: 'var(--card-bg)', color: 'var(--text)', minWidth: 200, marginLeft: 'auto' }}
+        />
         <div className="view-toggle">
           <button className={`view-toggle-btn${view === 'table' ? ' active' : ''}`} onClick={() => setView('table')}><LayoutList size={14} /> Таблица</button>
           <button className={`view-toggle-btn${view === 'board' ? ' active' : ''}`} onClick={() => setView('board')}><Kanban size={14} /> Доска</button>
@@ -213,10 +252,28 @@ export function DashboardPage() {
         view === 'board' ? (
           <BoardView orders={orders} canChangeStatus={canChangeStatus} onOrderUpdated={handleModalRefresh} onCardOpen={o => setModalOrder(o)} />
         ) : (
+          <>
+          {selectedIds.size > 0 && (
+            <div className="ro-bulk">
+              <span>Выбрано: {selectedIds.size}</span>
+              <select value={bulkStatus} onChange={e => setBulkStatus(e.target.value)}>
+                <option value="">— сменить статус —</option>
+                {Object.entries(STATUS_LABELS).map(([slug, label]) => <option key={slug} value={slug}>{label}</option>)}
+              </select>
+              <button className="ro-btn-primary" disabled={!bulkStatus || bulkBusy} onClick={applyBulkStatus}>
+                {bulkBusy ? 'Применяю…' : 'Применить'}
+              </button>
+              <button className="btn-secondary" onClick={() => setSelectedIds(new Set())}>Снять выбор</button>
+            </div>
+          )}
           <DashboardTable orders={orders} compact={compact} colOrder={colOrder} dragCol={dragCol}
+            selected={selectedIds}
+            onToggleSelect={(id) => setSelectedIds(prev => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next; })}
+            onToggleSelectAll={() => setSelectedIds(prev => prev.size === orders.length ? new Set() : new Set(orders.map(o => o.id)))}
             statusDropdownId={statusDropdownId} canChangeStatus={canChangeStatus}
             onColOrderChange={setColOrder} onDragColChange={setDragCol}
             onStatusDropdownChange={setStatusDropdownId} onStatusChange={handleQuickStatusChange} onRowClick={o => setModalOrder(o)} />
+          </>
         )
       )}
 

@@ -2220,6 +2220,91 @@ body.dark .ro-table td {
 }
 
 
+
+/* ===== Карточка заказа в компоновке ROApp ===== */
+.ticket-page { padding-bottom: 72px; }
+.ticket-head { display: flex; align-items: center; gap: 12px; }
+
+.ticket-status { position: relative; }
+.ticket-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  min-width: 180px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.12);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+}
+.ticket-menu-item {
+  background: none;
+  border: none;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+.ticket-menu-item:hover { background: var(--bg); }
+.ticket-menu-item.danger { color: var(--danger); }
+.ticket-actions { display: flex; gap: 8px; margin-left: auto; align-items: center; }
+
+.ticket-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+  align-items: start;
+}
+.ticket-main { min-width: 0; }
+.ticket-side {
+  position: sticky;
+  top: 12px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: calc(100vh - 160px);
+}
+.ticket-side-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
+.ticket-timeline { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; flex: 1; padding-right: 2px; }
+.ticket-event { border-left: 2px solid var(--primary); padding-left: 8px; }
+.ticket-event-head { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+.ticket-event-kind { font-weight: 600; color: var(--primary); }
+.ticket-event-time { color: var(--text-muted); }
+.ticket-event-body { font-size: 13px; margin-top: 2px; }
+.ticket-event-author { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.ticket-comment { display: flex; gap: 6px; }
+.ticket-comment input { flex: 1; }
+
+.ticket-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 10px 14px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.ticket-total { margin-left: auto; font-size: 14px; }
+.ticket-total strong { font-size: 18px; }
+
+@media (max-width: 1100px) {
+  .ticket-layout { grid-template-columns: 1fr; }
+  .ticket-side { position: static; max-height: none; }
+}
+
 .roapp-tab {
   background: none;
   border: none;

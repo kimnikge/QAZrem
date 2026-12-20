@@ -2820,3 +2820,14 @@ body.dark .roapp-items-head { border-bottom-color: rgba(255, 255, 255, 0.08); }
 .ro-info-text { font-size: 13px; white-space: pre-wrap; line-height: 1.45; }
 .ro-info-total { font-size: 18px; font-weight: 700; color: var(--primary); }
 .ro-info-editlabel { display: block; font-size: 11px; color: var(--text-muted); margin: 6px 0 2px; }
+
+/* Комиссии: компактная таблица на 4 колонки (детали — под названием) */
+.ro-comm-table th { white-space: nowrap; }
+.ro-comm-num { white-space: nowrap; }
+.ro-comm-sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; line-height: 1.3; }
+
+/* Вкладки в узкой панели заказа: не переносятся */
+.ticket-main .roapp-tabs { overflow-x: auto; }
+.ticket-main .roapp-tabs button { padding: 8px 7px; font-size: 12px; white-space: nowrap; }
+.ticket-main .roapp-tabs { gap: 0; }
+.ors-table th { white-space: nowrap; }

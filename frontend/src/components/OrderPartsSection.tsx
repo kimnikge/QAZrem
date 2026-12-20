@@ -146,10 +146,10 @@ export function OrderPartsSection({ orderId, initialParts, initialServices, onRe
             <thead>
               <tr>
                 <th>Наименование</th>
-                <th style={{ width: 110 }}>Цена, ₸</th>
-                <th style={{ width: 70 }}>Кол-во</th>
-                <th style={{ width: 110 }}>Сумма, ₸</th>
-                <th style={{ width: 36 }} />
+                <th style={{ width: 88 }}>Цена, ₸</th>
+                <th style={{ width: 62 }}>Кол-во</th>
+                <th style={{ width: 92 }}>Сумма, ₸</th>
+                <th style={{ width: 30 }} />
               </tr>
             </thead>
             <tbody>

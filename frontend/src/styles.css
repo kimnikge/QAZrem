@@ -2813,9 +2813,9 @@ body.dark .roapp-items-head { border-bottom-color: rgba(255, 255, 255, 0.08); }
 .ro-info-name { font-size: 16px; font-weight: 600; color: var(--primary); margin-bottom: 4px; }
 .ro-info-device { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
 .ro-info-group { color: var(--text-muted); font-weight: 400; }
-.ro-info-line { display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: 10px; font-size: 13px; padding: 3px 0; }
-.ro-info-line > span:first-child { color: var(--text-muted); }
-.ro-info-value { text-align: left; }
+.ro-info-line { display: flex; justify-content: space-between; gap: 12px; max-width: 380px; font-size: 13px; padding: 3px 0; }
+.ro-info-line > span:first-child { color: var(--text-muted); flex-shrink: 0; }
+.ro-info-value { text-align: right; }
 .ro-info-line b { font-weight: 500; }
 .ro-info-text { font-size: 13px; white-space: pre-wrap; line-height: 1.45; }
 .ro-info-total { font-size: 18px; font-weight: 700; color: var(--primary); }

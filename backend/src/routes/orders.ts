@@ -144,6 +144,7 @@ ordersRouter.get('/', parsePagination(), async (req, res, next) => {
         brand: String(req.query.brand ?? ''),
         model: String(req.query.model ?? ''),
         client_id: String(req.query.client_id ?? ''),
+        location_id: String(req.query.location_id ?? ''),
       },
       req.user?.userId,
     );
@@ -220,6 +221,7 @@ ordersRouter.get('/export', requireRole('admin'), async (req, res, next) => {
       search: String(req.query.search ?? ''),
       overdue: String(req.query.overdue ?? ''),
       group_id: String(req.query.group_id ?? ''),
+      location_id: String(req.query.location_id ?? ''),
     });
 
     let sql = `

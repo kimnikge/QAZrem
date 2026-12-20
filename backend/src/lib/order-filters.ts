@@ -21,6 +21,7 @@ export interface OrderFilters {
   brand?: string;
   model?: string;
   client_id?: string;
+  location_id?: string;
 }
 
 export interface BuiltWhere {
@@ -73,6 +74,7 @@ export function buildOrderWhere(
   if (filters.brand) and(`d.brand ILIKE $${p()}`, `%${filters.brand}%`);
   if (filters.model) and(`d.model ILIKE $${p()}`, `%${filters.model}%`);
   if (filters.client_id) and(`c.id = $${p()}`, Number(filters.client_id));
+  if (filters.location_id) and(`o.location_id = $${p()}`, Number(filters.location_id));
 
   return { clause: conditions.join(' AND '), params };
 }

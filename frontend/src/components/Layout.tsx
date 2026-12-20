@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BarChart3, ClipboardList, LogOut, Monitor, Package, Search, Settings, TrendingUp, Moon, Sun, Wrench, Users, FileText, FolderTree, ClipboardCheck, ShieldCheck, Bell, Percent, Wallet } from 'lucide-react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useLocationContext } from '../context/LocationContext';
 import { logout as apiLogout } from '../api';
 
 type NavItem = {
@@ -36,6 +37,7 @@ const navItems: NavItem[] = [
 
 export function Layout() {
   const { user, logout } = useAuth();
+  const { locations, currentLocationId, setCurrentLocationId } = useLocationContext();
   const navigate = useNavigate();
   const [dark, setDark] = useState(() => {
     const saved = localStorage.getItem('qazrem_theme');
@@ -84,6 +86,18 @@ export function Layout() {
         </div>
       </aside>
       <main className="main-content">
+        <div className="location-bar">
+          <span className="location-bar-label">Локация</span>
+          <select
+            className="location-bar-select"
+            value={currentLocationId ?? ''}
+            onChange={e => setCurrentLocationId(e.target.value ? Number(e.target.value) : null)}
+            title="Текущая локация — фильтрует список заказов и подставляется в новый заказ"
+          >
+            <option value="">Все локации</option>
+            {locations.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+        </div>
         <Outlet />
       </main>
     </div>

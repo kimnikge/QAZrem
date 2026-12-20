@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getOrders, updateOrderStatus, getOrderGroups, getAllUsers, type Order, type OrderGroup } from '../api';
 import { useAuth } from '../context/AuthContext';
+import { useLocationContext } from '../context/LocationContext';
 import { BoardView } from '../components/BoardView';
 import { OrderModal } from '../components/OrderModal';
 import { DashboardTable, loadColumnOrder, type ColumnKey } from '../components/DashboardTable';
@@ -26,6 +27,7 @@ const statusMap: Record<string, string | undefined> = {
 
 export function DashboardPage() {
   const navigate = useNavigate(); const { user } = useAuth();
+  const { currentLocationId } = useLocationContext();
   // Статус меняют admin и master; заказ создают admin и приёмщик (мастер — нет).
   const canChangeStatus = user?.role === 'admin' || user?.role === 'master';
   const canCreateOrder = user?.role !== 'master';
@@ -72,13 +74,14 @@ export function DashboardPage() {
     if (createdFrom) p.created_from = createdFrom;
     if (createdTo) p.created_to = createdTo;
     if (search.trim().length >= 3) p.search = search.trim();
+    if (currentLocationId) p.location_id = String(currentLocationId);
     return p;
   }
 
   useEffect(() => {
     setLoading(true);
     getOrders(buildParams()).then(res => setOrders(res.orders)).catch(console.error).finally(() => setLoading(false));
-  }, [tab, groupFilter, brandFilter, modelFilter, masterFilter, createdFrom, createdTo, search]);
+  }, [tab, groupFilter, brandFilter, modelFilter, masterFilter, createdFrom, createdTo, search, currentLocationId]);
 
   useEffect(() => { getOrderGroups().then(setGroups).catch(() => {}); }, []);
   useEffect(() => { getAllUsers().then(u => setMasters(u.filter(x => x.role === 'master'))).catch(() => {}); }, []);

@@ -6,6 +6,7 @@ import { Plus, UserPlus, Wrench, Package, X } from 'lucide-react';
 import { OrderPartsTab } from '../components/OrderPartsTab';
 import { OrderParamsCard } from '../components/OrderParamsCard';
 import { useOrderAutocomplete } from '../hooks/useOrderAutocomplete';
+import { useLocationContext } from '../context/LocationContext';
 import { getClients, createClient, clientFullName, type Client } from '../api/clients';
 
 const EMPTY_FORM: CreateOrderInput = {
@@ -28,6 +29,7 @@ export function CreateOrderPage() {
   const [deviceGroup, setDeviceGroup] = useState('');
 
   const ac = useOrderAutocomplete();
+  const { currentLocationId } = useLocationContext();
 
   const [tab, setTab] = useState<Tab>('general');
   const [form, setForm] = useState<CreateOrderInput>({ ...EMPTY_FORM, client: { ...EMPTY_FORM.client }, device: { ...EMPTY_FORM.device } });
@@ -47,6 +49,11 @@ export function CreateOrderPage() {
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = prev; };
   }, []);
+
+  // Текущая локация из шапки → подставляем в новый заказ (можно сменить вручную)
+  useEffect(() => {
+    if (currentLocationId) setForm(p => (p.location_id ? p : { ...p, location_id: currentLocationId }));
+  }, [currentLocationId]);
 
   useEffect(() => {
     getMasters().then(setMasters).catch(() => {});

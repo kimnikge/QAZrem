@@ -38,7 +38,7 @@ export function getOrders(params?: {
   status?: string; search?: string; overdue?: string; my?: string;
   group_id?: string; master_id?: string;
   created_from?: string; created_to?: string;
-  brand?: string; model?: string; client_id?: string;
+  brand?: string; model?: string; client_id?: string; location_id?: string;
   limit?: number; offset?: number;
 }) {
   return request<OrderListResponse>(`/orders${buildQuery({
@@ -53,6 +53,7 @@ export function getOrders(params?: {
     brand: params?.brand,
     model: params?.model,
     client_id: params?.client_id,
+    location_id: params?.location_id,
     limit: params?.limit,
     offset: params?.offset,
   })}`);

@@ -2767,3 +2767,8 @@ body.dark .roapp-items-head { border-bottom-color: rgba(255, 255, 255, 0.08); }
 .ro-modal-body .glass-input { margin-top: 4px; }
 .ro-modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
+
+/* Глобальный переключатель локации в шапке */
+.location-bar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 10px 24px 0; }
+.location-bar-label { font-size: 12px; color: var(--text-muted); }
+.location-bar-select { border: 1px solid var(--border); border-radius: 8px; background: var(--card-bg); color: var(--text); font-size: 13px; padding: 5px 10px; cursor: pointer; }

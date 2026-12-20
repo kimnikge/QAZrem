@@ -13,8 +13,8 @@ export { type Device, type SearchResult, search } from './search';
 
 export {
   type CatalogItem, type CatalogEntry, type CatalogListResponse,
-  type ImeiSearchResult,
-  searchDeviceCatalog, getCatalog, createCatalogEntry,
+  type ImeiSearchResult, type CatalogDirectory,
+  searchDeviceCatalog, getCatalog, getCatalogDirectory, createCatalogEntry,
   updateCatalogEntry, deleteCatalogEntry, importCatalog,
   searchDeviceByImei,
 } from './catalog';

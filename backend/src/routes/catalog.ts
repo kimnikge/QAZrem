@@ -23,6 +23,25 @@ const catalogItemSchema = z.object({
   group_name: z.string().optional().or(z.literal('')),
 });
 
+// GET /catalog/directory — справочник для каскада Группа → Бренд → Модель
+// (список /catalog ограничен 500 строками, поэтому справочник отдаём отдельно)
+catalogRouter.get('/directory', async (_req, res, next) => {
+  try {
+    const [groups, brands, models] = await Promise.all([
+      pool.query(`SELECT DISTINCT group_name FROM device_catalog WHERE group_name IS NOT NULL ORDER BY group_name`),
+      pool.query(`SELECT DISTINCT group_name, brand FROM device_catalog WHERE group_name IS NOT NULL ORDER BY group_name, brand`),
+      pool.query(`SELECT brand, model, group_name FROM device_catalog ORDER BY brand, model`),
+    ]);
+    res.json({
+      groups: groups.rows.map(r => r.group_name),
+      brands: brands.rows.map(r => ({ group_name: r.group_name, brand: r.brand })),
+      models: models.rows,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // GET /catalog — list with search, filter by group, pagination
 catalogRouter.get('/', async (req, res, next) => {
   try {

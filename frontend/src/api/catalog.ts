@@ -3,6 +3,15 @@ import { request, buildQuery } from './client';
 export type CatalogItem = { brand: string; model: string };
 export type CatalogEntry = { id: number; brand: string; model: string; group_name: string | null };
 export type CatalogListResponse = { items: CatalogEntry[]; total: number; groups: string[] };
+export type CatalogDirectory = {
+  groups: string[];
+  brands: Array<{ group_name: string; brand: string }>;
+  models: Array<{ brand: string; model: string; group_name: string | null }>;
+};
+
+export function getCatalogDirectory() {
+  return request<CatalogDirectory>('/catalog/directory');
+}
 export type ImeiSearchResult = {
   device_id: number; brand: string; model: string; imei: string; serial_number: string | null;
   client_id: number; client_name: string; client_phone: string;

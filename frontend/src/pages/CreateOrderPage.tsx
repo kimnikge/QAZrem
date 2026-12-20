@@ -1,6 +1,6 @@
 import { FormEvent, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { createOrder, getMasters, getLocations, getOrderGroups, getCatalog, type CatalogEntry, type CreateOrderInput, type Location, type OrderGroup } from '../api';
+import { createOrder, getMasters, getLocations, getOrderGroups, getCatalog, getCatalogDirectory, type CatalogEntry, type CatalogDirectory, type CreateOrderInput, type Location, type OrderGroup } from '../api';
 import { useEffect } from 'react';
 import { Plus, UserPlus, Wrench, Package, X } from 'lucide-react';
 import { OrderPartsTab } from '../components/OrderPartsTab';
@@ -24,6 +24,7 @@ export function CreateOrderPage() {
   const [groups, setGroups] = useState<OrderGroup[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
   const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
+  const [catalogDir, setCatalogDir] = useState<CatalogDirectory | null>(null);
   const [deviceGroup, setDeviceGroup] = useState('');
 
   const ac = useOrderAutocomplete();
@@ -52,23 +53,33 @@ export function CreateOrderPage() {
     getOrderGroups().then(setGroups).catch(() => {});
     getLocations().then((rows) => setLocations(rows.filter((row) => row.is_stock_location !== false))).catch(() => {});
     getCatalog({ limit: 1000 }).then((res) => setCatalog(res.items)).catch(() => {});
+    getCatalogDirectory().then(setCatalogDir).catch(() => {});
   }, []);
 
-  // Группы устройства: справочник «групп заказов» + значения из каталога устройств
+  // Группы устройства: справочник «групп заказов» + значения из справочника каталога устройств
   const deviceGroups = useMemo(() => {
     const names = new Set<string>();
     for (const g of groups) if (g.name) names.add(g.name);
-    for (const i of catalog) if (i.group_name) names.add(i.group_name);
+    if (catalogDir) { for (const g of catalogDir.groups) names.add(g); }
+    else { for (const i of catalog) if (i.group_name) names.add(i.group_name); }
     return [...names].sort((a, b) => a.localeCompare(b, 'ru'));
-  }, [catalog, groups]);
-  const deviceBrands = useMemo(
-    () => [...new Set(catalog.filter((i) => !deviceGroup || i.group_name === deviceGroup).map((i) => i.brand))].sort(),
-    [catalog, deviceGroup],
-  );
-  const deviceModels = useMemo(
-    () => catalog.filter((i) => i.brand === form.device.brand && (!deviceGroup || i.group_name === deviceGroup)).map((i) => i.model),
-    [catalog, deviceGroup, form.device.brand],
-  );
+  }, [catalog, catalogDir, groups]);
+  const deviceBrands = useMemo(() => {
+    if (catalogDir) {
+      const s = new Set<string>();
+      for (const b of catalogDir.brands) if (!deviceGroup || b.group_name === deviceGroup) s.add(b.brand);
+      return [...s].sort();
+    }
+    return [...new Set(catalog.filter((i) => !deviceGroup || i.group_name === deviceGroup).map((i) => i.brand))].sort();
+  }, [catalogDir, catalog, deviceGroup]);
+  const deviceModels = useMemo(() => {
+    if (catalogDir) {
+      return [...new Set(catalogDir.models
+        .filter((m) => m.brand === form.device.brand && (!deviceGroup || m.group_name === deviceGroup))
+        .map((m) => m.model))];
+    }
+    return catalog.filter((i) => i.brand === form.device.brand && (!deviceGroup || i.group_name === deviceGroup)).map((i) => i.model);
+  }, [catalogDir, catalog, deviceGroup, form.device.brand]);
 
   const itemsTotal = useMemo(() => {
     const parts = selectedParts.reduce((sum, p) => sum + Number(p.selling_price) * p.quantity, 0);

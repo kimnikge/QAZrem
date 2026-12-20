@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Trash2, Wrench, Package } from 'lucide-react';
+import { Trash2, Wrench, Package, Search } from 'lucide-react';
 import { getParts, assignPartToOrder, deleteOrderPart, getServices, assignServiceToOrder, deleteOrderService, type Part, type Service } from '../api';
 import { getLocations, type Location } from '../api/locations';
 import { useAuth } from '../context/AuthContext';
@@ -16,7 +16,11 @@ type OrderPart = {
   location_name: string | null;
   writeoff_document_id: number | null;
 };
-type OrderService = { service_id: number; service_name: string; quantity: number; price_at_moment: string; master_commission_pct_at_moment: number };
+type OrderService = {
+  service_id: number; service_name: string; quantity: number; price_at_moment: string;
+  master_commission_pct_at_moment: number;
+  technician_id?: number | null; technician_name?: string | null;
+};
 
 interface Props {
   orderId: number;
@@ -25,57 +29,66 @@ interface Props {
   onRefresh: () => void;
   onError: (msg: string) => void;
   readOnly?: boolean;
+  /** Локация заказа — откуда по умолчанию списывать запчасть */
+  orderLocationId?: number | null;
+  discount?: number;
 }
 
-export function OrderPartsSection({ orderId, initialParts, initialServices, onRefresh, onError, readOnly = false }: Props) {
+type SearchItem = { kind: 'service' | 'part'; id: number; name: string; price: number; extra: string };
+
+const fmt = (n: number) => Math.round(n).toLocaleString('ru-RU');
+
+export function OrderPartsSection({ orderId, initialParts, initialServices, onRefresh, onError, readOnly = false, orderLocationId, discount = 0 }: Props) {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   const isMaster = user?.role === 'master';
-  // Запчасти: списание/возврат — admin и master; удаление возврата — только admin.
-  // Услуги: добавлять/убирать может и приёмщик.
   const canManageParts = isAdmin || isMaster;
   const canRemovePart = isAdmin;
   const canManageServices = isAdmin || isMaster || user?.role === 'reception';
-  const canAdd = !readOnly && (canManageParts || canManageServices);
 
   const [allParts, setAllParts] = useState<Part[]>([]);
   const [allServices, setAllServices] = useState<Service[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [showAdd, setShowAdd] = useState(false);
-  const [itemType, setItemType] = useState<'part' | 'service'>(canManageParts ? 'part' : 'service');
-  const [selectedPartId, setSelectedPartId] = useState('');
-  const [selectedServiceId, setSelectedServiceId] = useState('');
-  const [quantity, setQuantity] = useState(1);
-  const [selectedLocationId, setSelectedLocationId] = useState<number>(0);
+  const [query, setQuery] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
-    setLoading(true);
-    Promise.all([
-      getParts().then(setAllParts).catch(() => {}),
-      getServices().then(setAllServices).catch(() => {}),
-      getLocations().then((rows) => {
-        const stockRows = rows.filter((row) => row.is_stock_location !== false);
-        setLocations(stockRows);
-        setSelectedLocationId((current) => current || stockRows[0]?.id || 0);
-      }).catch(() => {}),
-    ]).finally(() => setLoading(false));
+    getParts().then(setAllParts).catch(() => {});
+    getServices().then(setAllServices).catch(() => {});
+    getLocations().then((rows) => setLocations(rows.filter((r) => r.is_stock_location !== false))).catch(() => {});
   }, []);
 
-  async function handleAdd() {
+  // Поиск по каталогу: услуги + запчасти (название, артикул)
+  const results = useMemo<SearchItem[]>(() => {
+    const q = query.trim().toLowerCase();
+    if (q.length < 2) return [];
+    const services: SearchItem[] = allServices
+      .filter((s) => s.name.toLowerCase().includes(q))
+      .slice(0, 10)
+      .map((s) => ({ kind: 'service', id: s.id, name: s.name, price: Number(s.price), extra: 'Услуга · ' + fmt(Number(s.price)) + ' ₸' }));
+    const parts: SearchItem[] = allParts
+      .filter((p) => p.name.toLowerCase().includes(q) || (p.sku || '').toLowerCase().includes(q))
+      .slice(0, 10)
+      .map((p) => ({ kind: 'part', id: p.id, name: p.name, price: Number(p.selling_price), extra: (p.sku ? 'Артикул: ' + p.sku + ' · ' : '') + 'остаток ' + p.quantity + ' шт' }));
+    return [...services, ...parts];
+  }, [query, allServices, allParts]);
+
+  async function addItem(it: SearchItem) {
+    setBusy(it.kind + '-' + it.id);
     try {
-      if (itemType === 'part') {
-        if (!selectedPartId) return;
-        await assignPartToOrder(orderId, Number(selectedPartId), quantity, selectedLocationId || undefined);
-        setSelectedPartId('');
+      if (it.kind === 'service') {
+        await assignServiceToOrder(orderId, it.id, 1);
       } else {
-        if (!selectedServiceId) return;
-        await assignServiceToOrder(orderId, Number(selectedServiceId), quantity);
-        setSelectedServiceId('');
+        const loc = orderLocationId || locations[0]?.id;
+        await assignPartToOrder(orderId, it.id, 1, loc || undefined);
       }
-      setQuantity(1); setShowAdd(false);
+      setQuery('');
       onRefresh();
-    } catch (err) { onError(err instanceof Error ? err.message : 'Ошибка добавления'); }
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Ошибка добавления');
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function handleRemovePart(partId: number) {
@@ -90,140 +103,125 @@ export function OrderPartsSection({ orderId, initialParts, initialServices, onRe
     catch (err) { onError(err instanceof Error ? err.message : 'Ошибка удаления'); }
   }
 
+  const partsSum = initialParts.reduce((s, p) => s + Number(p.selling_price_at_moment) * p.quantity_used, 0);
+  const servicesSum = initialServices.reduce((s, x) => s + Number(x.price_at_moment) * x.quantity, 0);
+  const subtotal = partsSum + servicesSum;
+  const total = Math.max(0, subtotal - discount);
   const hasItems = initialParts.length > 0 || initialServices.length > 0;
 
   return (
-    <div className="modal-section">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: hasItems ? 8 : 0 }}>
-        <div className="modal-subtitle">Запчасти и услуги</div>
-        {canAdd && (
-          <button className="modal-btn-icon" onClick={() => setShowAdd(!showAdd)} title="Добавить">
-            <Plus size={16} />
-          </button>
-        )}
-      </div>
-
-      {canAdd && showAdd && (
-        <div style={{ background: 'var(--bg)', padding: 10, borderRadius: 8, marginBottom: 8 }}>
-          {/* Переключатель: запчасть / услуга */}
-          {canManageParts && canManageServices && (
-          <div style={{ display: 'flex', gap: 0, marginBottom: 8, background: '#e8eaed', borderRadius: 6, padding: 2, width: 'fit-content' }}>
-            <button
-              onClick={() => { setItemType('part'); setSelectedServiceId(''); }}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 4,
-                padding: '4px 12px', border: 'none', borderRadius: 5,
-                fontSize: 12, fontWeight: 500, cursor: 'pointer',
-                background: itemType === 'part' ? 'var(--card-bg)' : 'transparent',
-                color: itemType === 'part' ? 'var(--primary)' : 'var(--text-muted)',
-                boxShadow: itemType === 'part' ? '0 1px 2px rgba(0,0,0,0.1)' : 'none',
-              }}
-            >
-              <Package size={12} /> Запчасть
-            </button>
-            <button
-              onClick={() => { setItemType('service'); setSelectedPartId(''); }}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 4,
-                padding: '4px 12px', border: 'none', borderRadius: 5,
-                fontSize: 12, fontWeight: 500, cursor: 'pointer',
-                background: itemType === 'service' ? 'var(--card-bg)' : 'transparent',
-                color: itemType === 'service' ? 'var(--primary)' : 'var(--text-muted)',
-                boxShadow: itemType === 'service' ? '0 1px 2px rgba(0,0,0,0.1)' : 'none',
-              }}
-            >
-              <Wrench size={12} /> Услуга
-            </button>
-          </div>
-          )}
-
-          <div style={{ display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap' }}>
-            {itemType === 'part' ? (
-              <div>
-                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 2 }}>Запчасть</div>
-                <select value={selectedPartId} onChange={e => setSelectedPartId(e.target.value)}
-                  style={{ padding: '6px 8px', border: '1px solid var(--border)', borderRadius: 6, fontSize: 12, background: 'var(--card-bg)', color: 'var(--text)', minWidth: 180 }}>
-                  <option value="">— Выберите —</option>
-                  {allParts.map(p => <option key={p.id} value={p.id} disabled={p.quantity < 1}>{p.name} ({p.sku}) — {p.selling_price} ₸ | {p.quantity} шт</option>)}
-                </select>
-              </div>
-            ) : (
-              <div>
-                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 2 }}>Услуга</div>
-                <select value={selectedServiceId} onChange={e => setSelectedServiceId(e.target.value)}
-                  style={{ padding: '6px 8px', border: '1px solid var(--border)', borderRadius: 6, fontSize: 12, background: 'var(--card-bg)', color: 'var(--text)', minWidth: 180 }}>
-                  <option value="">— Выберите —</option>
-                  {allServices.map(s => <option key={s.id} value={s.id}>{s.name} — {s.price} ₸{s.master_commission_pct > 0 ? ` (мастеру ${s.master_commission_pct}%)` : ''}</option>)}
-                </select>
-              </div>
-            )}
-            {itemType === 'part' && (
-              <div>
-                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 2 }}>Склад</div>
-                <select value={selectedLocationId || ''} onChange={e => setSelectedLocationId(Number(e.target.value))}
-                  style={{ padding: '6px 8px', border: '1px solid var(--border)', borderRadius: 6, fontSize: 12, background: 'var(--card-bg)', color: 'var(--text)' }}>
-                  {locations.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-                </select>
-              </div>
-            )}
-            <div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 2 }}>Кол-во</div>
-              <input type="number" min={1} value={quantity} onChange={e => setQuantity(Math.max(1, Number(e.target.value)))}
-                style={{ width: 60, padding: '6px 8px', border: '1px solid var(--border)', borderRadius: 6, fontSize: 12, background: 'var(--card-bg)', color: 'var(--text)' }} />
+    <div className="ors">
+      {!readOnly && (
+        <div className="ors-search-wrap">
+          <Search size={15} className="ors-search-icon" />
+          <input
+            className="ors-search"
+            placeholder="Наименование, штрихкод, код, артикул или серийный номер"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {results.length > 0 && (
+            <div className="ors-suggest">
+              {results.map((it) => (
+                <button
+                  key={it.kind + '-' + it.id}
+                  type="button"
+                  className="ors-suggest-item"
+                  disabled={busy !== null}
+                  onClick={() => addItem(it)}
+                >
+                  {it.kind === 'service' ? <Wrench size={14} /> : <Package size={14} />}
+                  <span className="ors-suggest-name">{it.name}</span>
+                  <span className="ors-suggest-extra">{it.extra}</span>
+                </button>
+              ))}
             </div>
-            <button className="btn-primary" onClick={handleAdd}
-              disabled={itemType === 'part' ? !selectedPartId : !selectedServiceId}
-              style={{ padding: '6px 12px', fontSize: 12 }}>
-              {itemType === 'part' ? 'Списать' : 'Добавить'}
-            </button>
-          </div>
+          )}
         </div>
       )}
 
-      {/* Список запчастей */}
-      {initialParts.length > 0 && initialParts.map(p => (
-        <div key={`part-${p.id}`} className="modal-field" style={{ padding: '4px 0' }}>
-          <span className="modal-label" style={{ fontSize: 12 }}>
-            <Package size={11} style={{ marginRight: 4, verticalAlign: 'middle', color: 'var(--primary)' }} />
-            {p.part_name} ×{p.quantity_used}
-            {p.location_name ? <span style={{ color: 'var(--text-muted)', marginLeft: 4 }}>· {p.location_name}</span> : null}
-          </span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span className="modal-value" style={{ fontSize: 13 }}>{Math.round(Number(p.selling_price_at_moment))} ₸</span>
-            {p.writeoff_document_id ? (
-              <Link to={`/warehouse/documents/${p.writeoff_document_id}`} style={{ fontSize: 11, color: 'var(--primary)' }}>
-                Документ
-              </Link>
-            ) : null}
-            {!readOnly && canRemovePart && (
-              <button onClick={() => handleRemovePart(p.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', padding: 2, display: 'flex' }} title="Вернуть на склад">
-                <Trash2 size={13} />
-              </button>
-            )}
-          </div>
-        </div>
-      ))}
+      {hasItems ? (
+        <>
+          <table className="ors-table">
+            <thead>
+              <tr>
+                <th>Наименование</th>
+                <th style={{ width: 110 }}>Цена, ₸</th>
+                <th style={{ width: 70 }}>Кол-во</th>
+                <th style={{ width: 110 }}>Сумма, ₸</th>
+                <th style={{ width: 36 }} />
+              </tr>
+            </thead>
+            <tbody>
+              {initialServices.map((s) => (
+                <tr key={'svc-' + s.service_id}>
+                  <td>
+                    <div className="ors-name">
+                      <Wrench size={15} className="ors-icon-svc" />
+                      <div>
+                        <div className="ors-title">{s.service_name}</div>
+                        <div className="ors-sub">Услуга{s.technician_name ? ' · ' + s.technician_name : ''}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="ors-num">{fmt(Number(s.price_at_moment))}</td>
+                  <td className="ors-num">{s.quantity} шт</td>
+                  <td className="ors-num ors-sum">{fmt(Number(s.price_at_moment) * s.quantity)}</td>
+                  <td>
+                    {!readOnly && canManageServices && (
+                      <button className="ors-del" title="Удалить услугу" onClick={() => handleRemoveService(s.service_id)}>
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+              {initialParts.map((p) => (
+                <tr key={'part-' + p.id}>
+                  <td>
+                    <div className="ors-name">
+                      <Package size={15} className="ors-icon-part" />
+                      <div>
+                        <div className="ors-title">{p.part_name}</div>
+                        <div className="ors-sub">
+                          {p.sku ? 'Артикул: ' + p.sku : 'Запчасть'}
+                          {p.location_name ? ' · ' + p.location_name : ''}
+                          {p.writeoff_document_id ? (
+                            <> · <Link to={'/warehouse/documents/' + p.writeoff_document_id} style={{ color: 'var(--primary)' }}>документ</Link></>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="ors-num">{fmt(Number(p.selling_price_at_moment))}</td>
+                  <td className="ors-num">{p.quantity_used} шт</td>
+                  <td className="ors-num ors-sum">{fmt(Number(p.selling_price_at_moment) * p.quantity_used)}</td>
+                  <td>
+                    {!readOnly && canRemovePart && (
+                      <button className="ors-del" title="Вернуть на склад" onClick={() => handleRemovePart(p.id)}>
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
 
-      {/* Список услуг */}
-      {initialServices.length > 0 && initialServices.map(s => (
-        <div key={`svc-${s.service_id}`} className="modal-field" style={{ padding: '4px 0' }}>
-          <span className="modal-label" style={{ fontSize: 12 }}>
-            <Wrench size={11} style={{ marginRight: 4, verticalAlign: 'middle', color: '#f59e0b' }} />
-            {s.service_name} ×{s.quantity}
-          </span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span className="modal-value" style={{ fontSize: 13 }}>{Math.round(Number(s.price_at_moment))} ₸</span>
-            {!readOnly && canManageServices && (
-              <button onClick={() => handleRemoveService(s.service_id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', padding: 2, display: 'flex' }} title="Удалить услугу">
-                <Trash2 size={13} />
-              </button>
-            )}
+          <div className="ors-totals">
+            <div><span>Промежуточный итог</span><strong>{fmt(subtotal)} ₸</strong></div>
+            <div><span>Итого скидка</span><strong>{discount > 0 ? '−' + fmt(discount) + ' ₸' : '0 ₸'}</strong></div>
+            <div className="ors-total-row"><span>Итого</span><strong>{fmt(total)} ₸</strong></div>
           </div>
+        </>
+      ) : (
+        <div className="ors-empty">
+          {readOnly ? 'В заказе нет услуг и товаров' : 'Пока ничего не добавлено — начните вводить название услуги или товара в поиск'}
         </div>
-      ))}
+      )}
 
-      {!hasItems && !showAdd && (
-        <div style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center', padding: '6px 0' }}>Нет запчастей и услуг</div>
+      {!readOnly && !canManageParts && !canManageServices && (
+        <div className="ors-empty">Недостаточно прав для изменения состава заказа</div>
       )}
     </div>
   );

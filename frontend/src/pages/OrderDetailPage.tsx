@@ -258,7 +258,7 @@ export function OrderDetailPage() {
           {tab === 'items' && (
             <div className="detail-grid">
               <div className="detail-card">
-                <OrderPartsSection orderId={order.id} initialParts={order.parts} initialServices={order.services} readOnly={isFinal} onRefresh={load} onError={setError} />
+                <OrderPartsSection orderId={order.id} initialParts={order.parts} initialServices={order.services} readOnly={isFinal} onRefresh={load} onError={setError} orderLocationId={order.location_id} discount={Number(order.discount) || 0} />
               </div>
               <div className="detail-card">
                 <OrderReservationsSection orderId={order.id} readOnly={isFinal} />

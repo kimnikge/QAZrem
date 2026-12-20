@@ -2772,3 +2772,31 @@ body.dark .roapp-items-head { border-bottom-color: rgba(255, 255, 255, 0.08); }
 .location-bar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 10px 24px 0; }
 .location-bar-label { font-size: 12px; color: var(--text-muted); }
 .location-bar-select { border: 1px solid var(--border); border-radius: 8px; background: var(--card-bg); color: var(--text); font-size: 13px; padding: 5px 10px; cursor: pointer; }
+
+/* «Услуги и товары» в карточке заказа — как в ROApp */
+.ors-search-wrap { position: relative; margin-bottom: 12px; }
+.ors-search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted); }
+.ors-search { width: 100%; padding: 10px 12px 10px 36px; border: 1px solid var(--border); border-radius: 10px; font-size: 14px; background: var(--card-bg); color: var(--text); }
+.ors-suggest { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.12); max-height: 320px; overflow: auto; }
+.ors-suggest-item { display: flex; width: 100%; align-items: center; gap: 8px; padding: 8px 12px; border: none; background: none; cursor: pointer; text-align: left; font-size: 13px; color: var(--text); }
+.ors-suggest-item:hover { background: rgba(0, 0, 0, 0.04); }
+.ors-suggest-name { font-weight: 500; }
+.ors-suggest-extra { margin-left: auto; color: var(--text-muted); font-size: 12px; }
+.ors-table { width: 100%; border-collapse: collapse; }
+.ors-table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--text-muted); padding: 8px 10px; border-bottom: 1px solid var(--border); font-weight: 600; }
+.ors-table td { padding: 10px; border-bottom: 1px solid var(--border); font-size: 13px; vertical-align: top; }
+.ors-name { display: flex; gap: 8px; }
+.ors-icon-svc { color: #f59e0b; flex-shrink: 0; margin-top: 2px; }
+.ors-icon-part { color: var(--text-muted); flex-shrink: 0; margin-top: 2px; }
+.ors-title { color: var(--primary); font-weight: 500; }
+.ors-sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.ors-num { text-align: right; white-space: nowrap; }
+.ors-sum { font-weight: 600; }
+.ors-del { border: none; background: none; cursor: pointer; color: var(--text-muted); }
+.ors-del:hover { color: var(--danger); }
+.ors-totals { margin-top: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 13px; }
+.ors-totals > div { display: flex; justify-content: space-between; gap: 24px; min-width: 260px; }
+.ors-totals span { color: var(--text-muted); }
+.ors-total-row { border-top: 1px solid var(--border); padding-top: 6px; margin-top: 4px; font-size: 15px; font-weight: 600; }
+.ors-total-row strong { color: var(--primary); }
+.ors-empty { padding: 18px 4px; color: var(--text-muted); font-size: 13px; }

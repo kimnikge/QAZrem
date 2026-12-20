@@ -2809,7 +2809,7 @@ body.dark .roapp-items-head { border-bottom-color: rgba(255, 255, 255, 0.08); }
 .ro-info-avatar { width: 26px; height: 26px; border-radius: 50%; background: #22c55e; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; }
 .ro-info-top-name { font-weight: 500; }
 .ro-info-h { font-size: 12px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.4px; margin: 14px 0 6px; }
-.ro-info-box { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; background: var(--card-bg); }
+.ro-info-box { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; background: var(--card-bg); max-width: 380px; }
 .ro-info-name { font-size: 16px; font-weight: 600; color: var(--primary); margin-bottom: 4px; }
 .ro-info-device { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
 .ro-info-group { color: var(--text-muted); font-weight: 400; }

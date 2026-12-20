@@ -9,3 +9,7 @@ postgres-data
 *.tsbuildinfo
 .vercel
 test-results/
+
+.env.prod
+
+docs/backup/

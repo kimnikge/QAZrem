@@ -40,6 +40,13 @@ export function useOrderAutocomplete() {
     return { name: c.name, phone: c.phone, email: (c as any).email || '', address: (c as any).address || '' };
   }
 
+  function selectClientData(c: { id: number; name: string; phone: string; email?: string | null; address?: string | null }) {
+    setSelectedClientId(c.id);
+    setClientQuery(c.name + ' · ' + c.phone);
+    setShowClientSuggestions(false);
+    return { name: c.name, phone: c.phone, email: c.email || '', address: c.address || '' };
+  }
+
   function clearClient() {
     setSelectedClientId(null);
     setClientQuery('');
@@ -99,7 +106,7 @@ export function useOrderAutocomplete() {
     clientSuggestions, showClientSuggestions, selectedClientId,
     catalogSuggestions, showCatalog, catalogField,
     imeiSuggestions, showImei,
-    handleClientSearch, selectClient, clearClient,
+    handleClientSearch, selectClient, selectClientData, clearClient,
     handleCatalogInput, selectCatalog,
     handleImeiInput, selectImeiDevice,
     hideSuggestions

@@ -2732,3 +2732,38 @@ body.dark .roapp-items-head { border-bottom-color: rgba(255, 255, 255, 0.08); }
   .roapp-grid-3 { grid-template-columns: 1fr; }
   .roapp-items-head { display: none; }
 }
+
+
+/* Блок «Клиент» как в ROApp: поиск + «+» (новый клиент) + «▾» (все клиенты) */
+.ro-client-line { display: flex; align-items: center; gap: 12px; }
+.ro-client-line > .glass-label { width: 84px; flex-shrink: 0; margin: 0; }
+.ro-client-combo { position: relative; flex: 1; }
+.ro-client-input { padding-right: 76px; }
+.ro-client-inbtn {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 30px; height: 30px; border: none; background: transparent;
+  color: var(--text-muted); font-size: 18px; cursor: pointer; border-radius: 8px;
+}
+.ro-client-inbtn:hover { background: rgba(0, 0, 0, 0.06); }
+.ro-client-inbtn:nth-of-type(1) { right: 38px; }
+.ro-client-inbtn:nth-of-type(2) { right: 6px; }
+.ro-client-list { max-height: 320px; }
+.ro-client-empty { padding: 14px; color: var(--text-muted); font-size: 13px; }
+.ro-client-clear { border: none; background: none; cursor: pointer; font-size: 16px; margin-left: 8px; color: var(--text-muted); }
+.ro-req { color: #e5484d; }
+
+.ro-modal-backdrop {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35);
+  z-index: 60; display: flex; align-items: center; justify-content: center;
+}
+.ro-modal {
+  width: 440px; max-width: 92vw; background: var(--card-bg);
+  border-radius: 14px; padding: 18px 20px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+}
+.ro-modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.ro-modal-head h3 { margin: 0; font-size: 18px; }
+.ro-modal-body { display: flex; flex-direction: column; }
+.ro-modal-body .glass-input { margin-top: 4px; }
+.ro-modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+

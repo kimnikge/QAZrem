@@ -2294,7 +2294,7 @@ body.dark .ro-table td {
   top: 0;
   right: 0;
   bottom: 0;
-  width: min(1180px, 97vw);
+  width: min(940px, 96vw);
   background: var(--bg);
   box-shadow: -18px 0 50px rgba(0, 0, 0, 0.16);
   overflow-y: auto;
@@ -2352,8 +2352,8 @@ body.dark .ro-table td {
 
 .ticket-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 14px;
   align-items: start;
 }
 .ticket-main { min-width: 0; }

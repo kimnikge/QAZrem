@@ -168,8 +168,8 @@ export async function createOrder(
         clientId = clientResult.rows[0].id;
       } else {
         clientResult = await dbClient.query(
-          `INSERT INTO clients (name, phone, email, address) VALUES ($1, $2, $3, $4) RETURNING id`,
-          [clientData.name, clientData.phone, clientData.email || null, clientData.address || null],
+          `INSERT INTO clients (name, surname, phone, phone2, email, address) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+          [clientData.name, clientData.surname || null, clientData.phone, clientData.phone2 || null, clientData.email || null, clientData.address || null],
         );
         clientId = clientResult.rows[0].id;
       }

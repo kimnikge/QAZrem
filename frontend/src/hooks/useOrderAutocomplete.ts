@@ -37,14 +37,14 @@ export function useOrderAutocomplete() {
     setSelectedClientId(c.id);
     setClientQuery(c.name + ' · ' + c.phone);
     setShowClientSuggestions(false);
-    return { name: c.name, phone: c.phone, email: (c as any).email || '', address: (c as any).address || '' };
+    return { name: c.name, surname: (c as any).surname || '', phone: c.phone, phone2: (c as any).phone2 || '', email: (c as any).email || '', address: (c as any).address || '' };
   }
 
-  function selectClientData(c: { id: number; name: string; phone: string; email?: string | null; address?: string | null }) {
+  function selectClientData(c: { id: number; name: string; surname?: string | null; phone: string; phone2?: string | null; email?: string | null; address?: string | null }) {
     setSelectedClientId(c.id);
-    setClientQuery(c.name + ' · ' + c.phone);
+    setClientQuery(c.name + (c.surname ? ' ' + c.surname : '') + ' · ' + c.phone);
     setShowClientSuggestions(false);
-    return { name: c.name, phone: c.phone, email: c.email || '', address: c.address || '' };
+    return { name: c.name, surname: c.surname || '', phone: c.phone, phone2: c.phone2 || '', email: c.email || '', address: c.address || '' };
   }
 
   function clearClient() {

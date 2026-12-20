@@ -90,7 +90,9 @@ const createOrderWithNewDeviceSchema = z.object({
   ...orderCommonFields,
   client: z.object({
     name: z.string().min(2),
+    surname: z.string().optional().or(z.literal('')),
     phone: z.string().min(5),
+    phone2: z.string().optional().or(z.literal('')),
     email: z.string().optional().or(z.literal('')),
     address: z.string().optional().or(z.literal(''))
   }),
@@ -161,7 +163,9 @@ ordersRouter.get('/', parsePagination(), async (req, res, next) => {
       (o.deadline IS NOT NULL AND o.deadline < NOW() AND os.is_final = FALSE) AS is_overdue,
       os.name AS status_name, os.slug AS status_slug,
       d.brand, d.model, d.imei,
-      c.id AS client_id, c.name AS client_name, c.phone AS client_phone, c.address AS client_address,
+      c.id AS client_id, TRIM(BOTH ' ' FROM c.name || COALESCE(' ' || NULLIF(c.surname, ''), '')) AS client_name,
+      c.name AS client_first_name, c.surname AS client_surname,
+      c.phone AS client_phone, c.phone2 AS client_phone2, c.address AS client_address,
       u.name AS master_name, og.name AS group_name, l.name AS location_name,
       cu.name AS created_by_name`;
 
@@ -222,7 +226,7 @@ ordersRouter.get('/export', requireRole('admin'), async (req, res, next) => {
       SELECT
         o.id, os.name AS status, o.priority,
         TO_CHAR(o.deadline, 'DD.MM.YYYY') AS deadline,
-        c.name AS client, c.phone,
+        TRIM(BOTH ' ' FROM c.name || COALESCE(' ' || NULLIF(c.surname, ''), '')) AS client, c.phone,
         d.brand || ' ' || d.model AS device, d.imei, d.serial_number,
         o.issue_description, o.cost, o.discount,
         (o.cost - o.discount) AS total,
@@ -295,7 +299,9 @@ ordersRouter.get('/:id([0-9]+)', async (req, res, next) => {
           WHERE p.order_id = o.id AND p.refunded_at IS NULL) AS paid_total,
         os.name AS status_name, os.slug AS status_slug, os.is_final,
         d.brand, d.model, d.imei, d.serial_number, d.color,
-        c.id AS client_id, c.name AS client_name, c.phone AS client_phone, c.email AS client_email, c.address AS client_address,
+        c.id AS client_id, TRIM(BOTH ' ' FROM c.name || COALESCE(' ' || NULLIF(c.surname, ''), '')) AS client_name,
+        c.name AS client_first_name, c.surname AS client_surname, c.phone AS client_phone, c.phone2 AS client_phone2,
+        c.email AS client_email, c.address AS client_address,
         u.name AS master_name, og.name AS group_name, l.name AS location_name,
         cu.name AS created_by_name
       FROM orders o
@@ -602,7 +608,10 @@ ordersRouter.patch('/:id([0-9]+)', requireRole('admin', 'master'), async (req, r
         o.created_at, o.completed_at,
         os.name as status_name, os.slug as status_slug,
         d.brand, d.model, d.imei,
-        c.id as client_id, c.name as client_name, c.phone as client_phone,
+        c.id as client_id,
+        TRIM(BOTH ' ' FROM c.name || COALESCE(' ' || NULLIF(c.surname, ''), '')) as client_name,
+        c.name as client_first_name, c.surname as client_surname,
+        c.phone as client_phone, c.phone2 as client_phone2,
         u.name as master_name
       FROM orders o
       JOIN order_statuses os ON o.status_id = os.id

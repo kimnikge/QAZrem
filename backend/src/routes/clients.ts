@@ -12,7 +12,9 @@ clientsRouter.use(requireAuth);
 
 const createClientSchema = z.object({
   name: z.string().min(2, 'Имя минимум 2 символа'),
+  surname: z.string().optional().or(z.literal('')),
   phone: z.string().min(5, 'Телефон минимум 5 символов'),
+  phone2: z.string().optional().or(z.literal('')),
   email: z.string().email('Некорректный email').optional().or(z.literal('')),
   address: z.string().optional().or(z.literal(''))
 });
@@ -20,7 +22,7 @@ const createClientSchema = z.object({
 clientsRouter.get('/', async (_req, res, next) => {
   try {
     const result = await pool.query(
-      `SELECT id, name, phone, email, address, total_spent, created_at
+      `SELECT id, name, surname, phone, phone2, email, address, total_spent, created_at
        FROM clients ORDER BY created_at DESC`
     );
     res.json(result.rows);
@@ -33,7 +35,7 @@ clientsRouter.get('/:id', async (req, res, next) => {
   try {
     const { id } = req.params;
     const result = await pool.query(
-      `SELECT id, name, phone, email, address, total_spent, created_at
+      `SELECT id, name, surname, phone, phone2, email, address, total_spent, created_at
        FROM clients WHERE id = $1`,
       [id]
     );
@@ -48,10 +50,10 @@ clientsRouter.post('/', requireRole('admin', 'reception'), async (req, res, next
   try {
     const input = createClientSchema.parse(req.body);
     const result = await pool.query(
-      `INSERT INTO clients (name, phone, email, address)
-       VALUES ($1, $2, $3, $4)
-       RETURNING id, name, phone, email, address, total_spent, created_at`,
-      [input.name, input.phone, input.email || null, input.address || null]
+      `INSERT INTO clients (name, surname, phone, phone2, email, address)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING id, name, surname, phone, phone2, email, address, total_spent, created_at`,
+      [input.name, input.surname || null, input.phone, input.phone2 || null, input.email || null, input.address || null]
     );
     res.status(201).json(result.rows[0]);
   } catch (error) {
@@ -66,7 +68,7 @@ clientsRouter.patch('/:id', requireRole('admin', 'reception'), async (req, res, 
 
     const patch = buildPatchQuery(
       input,
-      ['name', 'phone', 'email', 'address'],
+      ['name', 'surname', 'phone', 'phone2', 'email', 'address'],
       'clients',
       id,
     );
@@ -77,7 +79,7 @@ clientsRouter.patch('/:id', requireRole('admin', 'reception'), async (req, res, 
     }
 
     const result = await pool.query(
-      `${patch.sql} RETURNING id, name, phone, email, address, total_spent, created_at`,
+      `${patch.sql} RETURNING id, name, surname, phone, phone2, email, address, total_spent, created_at`,
       patch.values,
     );
 

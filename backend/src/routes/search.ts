@@ -19,8 +19,11 @@ searchRouter.get('/', async (req, res, next) => {
       `
         SELECT
           c.id AS client_id,
-          c.name AS client_name,
+          TRIM(BOTH ' ' FROM c.name || COALESCE(' ' || NULLIF(c.surname, ''), '')) AS client_name,
+          c.name AS client_first_name,
+          c.surname AS client_surname,
           c.phone AS client_phone,
+          c.phone2 AS client_phone2,
           c.email AS client_email,
           c.address AS client_address,
           c.total_spent AS client_total_spent,
@@ -35,7 +38,9 @@ searchRouter.get('/', async (req, res, next) => {
         LEFT JOIN devices d ON d.client_id = c.id
         WHERE
           c.name ILIKE $1
+          OR COALESCE(c.surname, '') ILIKE $1
           OR c.phone ILIKE $1
+          OR COALESCE(c.phone2, '') ILIKE $1
           OR d.imei ILIKE $1
           OR d.serial_number ILIKE $1
           OR d.brand ILIKE $1
@@ -50,7 +55,10 @@ searchRouter.get('/', async (req, res, next) => {
       client: {
         id: number;
         name: string;
+        firstName: string;
+        surname: string | null;
         phone: string;
+        phone2: string | null;
         email: string | null;
         address: string | null;
         totalSpent: number;
@@ -71,8 +79,11 @@ searchRouter.get('/', async (req, res, next) => {
         clientMap.set(row.client_id, {
           client: {
             id: row.client_id,
-            name: row.client_name,
+            name: row.client_first_name,
+            firstName: row.client_first_name,
+            surname: row.client_surname,
             phone: row.client_phone,
+            phone2: row.client_phone2,
             email: row.client_email,
             address: row.client_address,
             totalSpent: Number(row.client_total_spent),

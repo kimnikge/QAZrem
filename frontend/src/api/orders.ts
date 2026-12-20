@@ -71,7 +71,7 @@ export function getOrder(id: number) {
 }
 
 export type CreateOrderInput = {
-  client: { name: string; phone: string; email?: string; address?: string };
+  client: { name: string; surname?: string; phone: string; phone2?: string; email?: string; address?: string };
   device: { brand: string; model: string; imei: string; serial_number?: string; color?: string };
   issue_description: string;
   master_id?: number;

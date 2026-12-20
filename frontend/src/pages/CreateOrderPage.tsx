@@ -6,7 +6,7 @@ import { Plus, UserPlus, Wrench, Package, X } from 'lucide-react';
 import { OrderPartsTab } from '../components/OrderPartsTab';
 import { OrderParamsCard } from '../components/OrderParamsCard';
 import { useOrderAutocomplete } from '../hooks/useOrderAutocomplete';
-import { getClients, createClient, type Client } from '../api/clients';
+import { getClients, createClient, clientFullName, type Client } from '../api/clients';
 
 const EMPTY_FORM: CreateOrderInput = {
   client: { name: '', phone: '', email: '', address: '' },
@@ -35,7 +35,7 @@ export function CreateOrderPage() {
   const [allClients, setAllClients] = useState<Client[]>([]);
   const [clientsOpen, setClientsOpen] = useState(false);
   const [newClientOpen, setNewClientOpen] = useState(false);
-  const [newClient, setNewClient] = useState({ name: '', phone: '', email: '', address: '' });
+  const [newClient, setNewClient] = useState({ name: '', surname: '', phone: '', phone2: '', email: '', address: '' });
   const [newClientError, setNewClientError] = useState('');
   const [savingClient, setSavingClient] = useState(false);
   const [selectedParts, setSelectedParts] = useState<Array<{ part_id: number; quantity: number; name: string; sku: string; selling_price: string; location_id: number }>>([]);
@@ -74,7 +74,7 @@ export function CreateOrderPage() {
     form.client.name || form.client.phone || form.device.imei || form.issue_description || selectedParts.length || selectedServices.length,
   );
 
-  function chooseClient(c: { id: number; name: string; phone: string; email?: string | null; address?: string | null }) {
+  function chooseClient(c: { id: number; name: string; surname?: string | null; phone: string; phone2?: string | null; email?: string | null; address?: string | null }) {
     const data = ac.selectClientData(c);
     setForm(p => ({ ...p, client: data }));
     setClientsOpen(false);
@@ -96,12 +96,13 @@ export function CreateOrderPage() {
     setSavingClient(true);
     try {
       const created = await createClient({
-        name: newClient.name.trim(), phone: newClient.phone.trim(),
+        name: newClient.name.trim(), surname: newClient.surname.trim() || undefined,
+        phone: newClient.phone.trim(), phone2: newClient.phone2.trim() || undefined,
         email: newClient.email.trim() || undefined, address: newClient.address.trim() || undefined,
       });
       chooseClient(created);
       setNewClientOpen(false);
-      setNewClient({ name: '', phone: '', email: '', address: '' });
+      setNewClient({ name: '', surname: '', phone: '', phone2: '', email: '', address: '' });
     } catch (err) {
       setNewClientError(err instanceof Error ? err.message : 'Не удалось создать клиента');
     } finally {
@@ -236,14 +237,14 @@ export function CreateOrderPage() {
                   <button type="button" className="ro-client-inbtn" title="Новый клиент"
                     onClick={() => {
                       setNewClientError('');
-                      setNewClient({ name: ac.selectedClientId ? '' : ac.clientQuery.trim(), phone: '', email: '', address: '' });
+                      setNewClient({ name: ac.selectedClientId ? '' : ac.clientQuery.trim(), surname: '', phone: '', phone2: '', email: '', address: '' });
                       setNewClientOpen(true);
                     }}>+</button>
                   <button type="button" className="ro-client-inbtn" title="Все клиенты"
                     onClick={toggleClientList}>▾</button>
                   {ac.showClientSuggestions && <div className="glass-suggestions">{ac.clientSuggestions.map(item => (
                     <div key={item.client.id} className="glass-suggestion-item" onMouseDown={() => chooseClient(item.client)}>
-                      <div style={{ fontWeight: 500, fontSize: 14 }}>{item.client.name}</div>
+                      <div style={{ fontWeight: 500, fontSize: 14 }}>{clientFullName(item.client)}</div>
                       <div style={{ fontSize: 12, color: '#5f6368', marginTop: 2 }}>{item.client.phone}{item.devices.length > 0 && <span> · {item.devices.map(d => d.brand + ' ' + d.model).join(', ')}</span>}</div>
                     </div>))}</div>}
                   {clientsOpen && (
@@ -255,8 +256,8 @@ export function CreateOrderPage() {
                         })
                         .map(c => (
                           <div key={c.id} className="glass-suggestion-item" onMouseDown={() => chooseClient(c)}>
-                            <div style={{ fontWeight: 500, fontSize: 14 }}>{c.name}</div>
-                            <div style={{ fontSize: 12, color: '#5f6368' }}>{c.phone}</div>
+                            <div style={{ fontWeight: 500, fontSize: 14 }}>{clientFullName(c)}</div>
+                            <div style={{ fontSize: 12, color: '#5f6368' }}>{c.phone}{c.phone2 ? ' · ' + c.phone2 : ''}</div>
                           </div>
                         ))}
                       {allClients.length === 0 && <div className="ro-client-empty">Клиентов пока нет — нажмите «+», чтобы создать</div>}
@@ -265,7 +266,7 @@ export function CreateOrderPage() {
                 </div>
               </div>
               {ac.selectedClientId && <div className="glass-found-badge">
-                <UserPlus size={14} /> Клиент выбран: {form.client.name} · {form.client.phone}
+                <UserPlus size={14} /> Клиент выбран: {[form.client.name, form.client.surname].filter(Boolean).join(' ')} · {form.client.phone}
                 <button type="button" className="ro-client-clear" title="Сбросить клиента"
                   onClick={() => { const c = ac.clearClient(); setForm(p => ({ ...p, client: c })); }}>×</button>
               </div>}
@@ -435,9 +436,15 @@ export function CreateOrderPage() {
               <label className="glass-label">Имя <span className="ro-req">*</span></label>
               <input className="glass-input" value={newClient.name} autoFocus
                 onChange={e => setNewClient(p => ({ ...p, name: e.target.value }))} placeholder="Имя клиента" />
+              <label className="glass-label" style={{ marginTop: 10 }}>Фамилия</label>
+              <input className="glass-input" value={newClient.surname}
+                onChange={e => setNewClient(p => ({ ...p, surname: e.target.value }))} placeholder="Фамилия" />
               <label className="glass-label" style={{ marginTop: 10 }}>Телефон <span className="ro-req">*</span></label>
               <input className="glass-input" value={newClient.phone}
                 onChange={e => setNewClient(p => ({ ...p, phone: e.target.value }))} placeholder="+7 700 000 00 00" />
+              <label className="glass-label" style={{ marginTop: 10 }}>Телефон 2</label>
+              <input className="glass-input" value={newClient.phone2}
+                onChange={e => setNewClient(p => ({ ...p, phone2: e.target.value }))} placeholder="Дополнительный телефон" />
               <label className="glass-label" style={{ marginTop: 10 }}>Email</label>
               <input className="glass-input" value={newClient.email}
                 onChange={e => setNewClient(p => ({ ...p, email: e.target.value }))} placeholder="необязательно" />

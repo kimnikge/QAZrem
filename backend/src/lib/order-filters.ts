@@ -51,7 +51,7 @@ export function buildOrderWhere(
   if (filters.master_id) and(`o.master_id = $${p()}`, Number(filters.master_id));
   if (filters.search) {
     and(
-      `(c.name ILIKE $${p()} OR c.phone ILIKE $${p()} OR d.imei ILIKE $${p()})`,
+      `(c.name ILIKE $${p()} OR COALESCE(c.surname, '') ILIKE $${p()} OR c.phone ILIKE $${p()} OR COALESCE(c.phone2, '') ILIKE $${p()} OR d.imei ILIKE $${p()})`,
       `%${filters.search}%`,
     );
   }

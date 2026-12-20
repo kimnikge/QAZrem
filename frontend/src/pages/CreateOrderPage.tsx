@@ -54,7 +54,13 @@ export function CreateOrderPage() {
     getCatalog({ limit: 1000 }).then((res) => setCatalog(res.items)).catch(() => {});
   }, []);
 
-  const deviceGroups = useMemo(() => [...new Set(catalog.map((i) => i.group_name).filter((g): g is string => Boolean(g)))].sort(), [catalog]);
+  // Группы устройства: справочник «групп заказов» + значения из каталога устройств
+  const deviceGroups = useMemo(() => {
+    const names = new Set<string>();
+    for (const g of groups) if (g.name) names.add(g.name);
+    for (const i of catalog) if (i.group_name) names.add(i.group_name);
+    return [...names].sort((a, b) => a.localeCompare(b, 'ru'));
+  }, [catalog, groups]);
   const deviceBrands = useMemo(
     () => [...new Set(catalog.filter((i) => !deviceGroup || i.group_name === deviceGroup).map((i) => i.brand))].sort(),
     [catalog, deviceGroup],

@@ -2803,7 +2803,7 @@ body.dark .roapp-items-head { border-bottom-color: rgba(255, 255, 255, 0.08); }
 .ors-empty { padding: 18px 4px; color: var(--text-muted); font-size: 13px; }
 
 /* «Информация о заказе» — компактные секции и карточки как в ROApp */
-.ro-info { padding: 16px 20px; }
+.ro-info { padding: 16px 20px; max-width: 420px; }
 .ro-info-top { display: flex; align-items: center; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--border); margin-bottom: 10px; font-size: 13px; }
 .ro-info-top-label { color: var(--text-muted); min-width: 96px; }
 .ro-info-avatar { width: 26px; height: 26px; border-radius: 50%; background: #22c55e; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; }

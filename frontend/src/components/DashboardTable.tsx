@@ -141,8 +141,8 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
       case 'device':
         return <td key={key} className="ro-cell-device">
           <div className="ro-device-name">{o.brand} {o.model}</div>
-          <div className="ro-device-imei" onClick={(e) => copyImei(e, o.id, o.imei)} title="Копировать IMEI">
-            {o.imei}
+          <div className="ro-device-imei" onClick={(e) => copyImei(e, o.id, o.imei || o.serial_number || '')} title="Копировать IMEI / серийный номер">
+            {o.imei || o.serial_number || ''}
             {copiedImei === o.id ? <span className="ro-imei-copied">Скопировано</span> : <span className="ro-imei-copy-icon">📋</span>}
           </div>
         </td>;

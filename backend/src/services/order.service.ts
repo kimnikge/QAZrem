@@ -174,11 +174,20 @@ export async function createOrder(
         clientId = clientResult.rows[0].id;
       }
 
+      // Одно поле «IMEI / Серийный номер» как в ROApp:
+      // 14–16 цифр → devices.imei, иначе → devices.serial_number
+      const identRaw = String(deviceData.imei ?? '').trim();
+      const identSerial = String(deviceData.serial_number ?? '').trim();
+      const ident = identRaw || identSerial;
+      if (!ident) throw new BadRequestError('Укажите IMEI или серийный номер');
+      const looksImei = /^\d{14,16}$/.test(ident);
+      const imeiValue = looksImei ? ident : null;
+      const serialValue = looksImei ? (identSerial || null) : ident;
+
       const deviceResult = await dbClient.query(
         `INSERT INTO devices (client_id, brand, model, imei, serial_number, color)
          VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-        [clientId, deviceData.brand, deviceData.model, deviceData.imei,
-         deviceData.serial_number || null, deviceData.color || null],
+        [clientId, deviceData.brand, deviceData.model, imeiValue, serialValue, deviceData.color || null],
       );
       deviceId = deviceResult.rows[0].id;
 

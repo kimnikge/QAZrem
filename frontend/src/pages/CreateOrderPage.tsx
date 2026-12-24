@@ -1,6 +1,6 @@
 import { FormEvent, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { createOrder, getMasters, getLocations, getOrderGroups, getCatalog, getCatalogDirectory, type CatalogEntry, type CatalogDirectory, type CreateOrderInput, type Location, type OrderGroup } from '../api';
+import { createOrder, getMasters, getLocations, getOrderGroups, getCatalog, getCatalogDirectory, searchDeviceByImei, type CatalogEntry, type CatalogDirectory, type CreateOrderInput, type Location, type OrderGroup } from '../api';
 import { useEffect } from 'react';
 import { Plus, UserPlus, Wrench, Package, X } from 'lucide-react';
 import { OrderPartsTab } from '../components/OrderPartsTab';
@@ -137,6 +137,31 @@ export function CreateOrderPage() {
   function setClient(f: 'name' | 'phone' | 'email' | 'address', v: string) {
     setForm(p => ({ ...p, client: { ...p.client, [f]: v } }));
   }
+  // Генерация IMEI (15 цифр, контрольная цифра по Луну) — как «Сгенерировать» в ROApp
+  async function generateIdentifier() {
+    const luhn = (base14: number[]): string => {
+      let sum = 0;
+      for (let i = 0; i < 14; i++) {
+        let d = base14[i];
+        if (i % 2 === 1) { d *= 2; if (d > 9) d -= 9; }
+        sum += d;
+      }
+      const check = (10 - (sum % 10)) % 10;
+      return base14.join('') + String(check);
+    };
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const digits = Array.from({ length: 14 }, (_, i) => i === 0 ? 3 + Math.floor(Math.random() * 7) : Math.floor(Math.random() * 10));
+      const candidate = luhn(digits);
+      try {
+        const res = await searchDeviceByImei(candidate.slice(-4));
+        if (res.some((d) => d.imei === candidate)) continue;
+      } catch { /* если поиск недоступен — просто подставляем */ }
+      setDevice('imei', candidate);
+      return;
+    }
+    setDevice('imei', luhn(Array.from({ length: 14 }, (_, i) => i === 0 ? 3 + Math.floor(Math.random() * 7) : Math.floor(Math.random() * 10))));
+  }
+
   function setDevice(f: 'brand' | 'model' | 'imei' | 'serial_number' | 'color', v: string) {
     setForm(p => ({ ...p, device: { ...p.device, [f]: v } }));
   }
@@ -323,30 +348,25 @@ export function CreateOrderPage() {
                     {deviceModels.map(m => <option key={m} value={m}>{m}</option>)}
                   </select>
                 </div>
-                <div style={{ position: 'relative' }}>
-                  <input className="glass-input" placeholder="IMEI *" value={form.device.imei}
+                <div>
+                  <label className="glass-label">Цвет</label>
+                  <input className="glass-input" placeholder="Цвет" value={form.device.color || ''} onChange={e => setDevice('color', e.target.value)} />
+                </div>
+              </div>
+              <div style={{ marginTop: 10, position: 'relative' }}>
+                <label className="glass-label">IMEI / Серийный номер *</label>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input className="glass-input" placeholder="IMEI (15 цифр) или серийный номер" value={form.device.imei}
                     onChange={e => { setDevice('imei', e.target.value); ac.handleImeiInput(e.target.value); }}
-                    onBlur={ac.hideSuggestions} required />
-                  {ac.showImei && <div className="glass-suggestions">{ac.imeiSuggestions.map(dev => (
-                    <div key={dev.device_id} className="glass-suggestion-item" onMouseDown={() => { const d = ac.selectImeiDevice(dev); setForm(p => ({ ...p, client: d.client, device: { ...p.device, ...d.device, color: '' } })); }}>
-                      <strong>{dev.brand} {dev.model}</strong>
-                      <div style={{ color: '#5f6368', fontSize: 12 }}>{dev.client_name} · {dev.client_phone} · {dev.imei}</div>
-                    </div>))}</div>}
+                    onBlur={ac.hideSuggestions} required style={{ flex: 1 }} />
+                  <button type="button" className="glass-btn glass-btn-secondary" onClick={generateIdentifier} title="Сгенерировать IMEI (15 цифр)">Сгенерировать</button>
                 </div>
+                {ac.showImei && <div className="glass-suggestions">{ac.imeiSuggestions.map(dev => (
+                  <div key={dev.device_id} className="glass-suggestion-item" onMouseDown={() => { const d = ac.selectImeiDevice(dev); setForm(p => ({ ...p, client: d.client, device: { ...p.device, ...d.device, color: '' } })); }}>
+                    <strong>{dev.brand} {dev.model}</strong>
+                    <div style={{ color: '#5f6368', fontSize: 12 }}>{dev.client_name} · {dev.client_phone} · {dev.imei}</div>
+                  </div>))}</div>}
               </div>
-              <div className="glass-grid glass-grid-2" style={{ marginTop: 10 }}>
-                <input className="glass-input" placeholder="Серийный номер" value={form.device.serial_number || ''} onChange={e => setDevice('serial_number', e.target.value)} />
-                <input className="glass-input" placeholder="Цвет" value={form.device.color || ''} onChange={e => setDevice('color', e.target.value)} />
-              </div>
-              {groups.length > 0 && (
-                <div style={{ marginTop: 10 }}>
-                  <label className="glass-label">Группа</label>
-                  <select className="glass-select" value={form.group_id || ''} onChange={e => setForm(prev => ({ ...prev, group_id: e.target.value ? Number(e.target.value) : undefined }))}>
-                    <option value="">— Без группы —</option>
-                    {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-                  </select>
-                </div>
-              )}
               <textarea className="glass-textarea" placeholder="Описание неисправности *" value={form.issue_description}
                 onChange={e => setForm(p => ({ ...p, issue_description: e.target.value }))} required rows={2} style={{ marginTop: 10 }} />
 
@@ -370,12 +390,6 @@ export function CreateOrderPage() {
               <div className="glass-grid glass-grid-2" style={{ marginTop: 8 }}>
                 <input className="glass-input" placeholder="Комплектация" value={form.completeness || ''} onChange={e => setForm(p => ({ ...p, completeness: e.target.value }))} />
                 <input className="glass-input" placeholder="Особый внешний вид" value={form.appearance || ''} onChange={e => setForm(p => ({ ...p, appearance: e.target.value }))} />
-              </div>
-              <div style={{ marginTop: 8, display: 'flex', gap: 12, alignItems: 'center' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
-                  <input type="checkbox" checked={form.face_id || false} onChange={e => setForm(p => ({ ...p, face_id: e.target.checked }))} />
-                  Face ID
-                </label>
               </div>
               <textarea className="glass-textarea" placeholder="Заметки менеджера (видны только сотрудникам)" value={form.manager_notes || ''} onChange={e => setForm(p => ({ ...p, manager_notes: e.target.value }))} rows={2} style={{ marginTop: 8 }} />
             </div>

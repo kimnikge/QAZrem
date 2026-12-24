@@ -75,8 +75,10 @@ export function OrderInfoCard({ order, editing, editCost, onEditCost, editDiscou
           {deviceGroup ? <span className="ro-info-group">{deviceGroup} </span> : null}
           {order.brand} {order.model}
         </div>
-        <Line label="IMEI"><b>{order.imei}</b></Line>
-        {order.serial_number && <Line label="Серийный номер"><b>{order.serial_number}</b></Line>}
+        {(order.imei || order.serial_number) && (
+          <Line label={order.imei ? 'IMEI' : 'Серийный номер'}><b>{order.imei || order.serial_number}</b></Line>
+        )}
+        {order.imei && order.serial_number && <Line label="Серийный номер"><b>{order.serial_number}</b></Line>}
         {order.color && <Line label="Цвет"><b>{order.color}</b></Line>}
         {order.condition && <Line label="Состояние"><b>{order.condition}</b></Line>}
         {order.completeness && <Line label="Комплектация"><span className="ro-info-text">{order.completeness}</span></Line>}

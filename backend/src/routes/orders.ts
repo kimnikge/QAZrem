@@ -99,7 +99,7 @@ const createOrderWithNewDeviceSchema = z.object({
   device: z.object({
     brand: z.string().min(1),
     model: z.string().min(1),
-    imei: z.string().min(10),
+    imei: z.string().optional().or(z.literal('')),
     serial_number: z.string().optional().or(z.literal('')),
     color: z.string().optional().or(z.literal(''))
   })

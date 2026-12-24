@@ -4,7 +4,6 @@ import { createOrder, getMasters, getLocations, getOrderGroups, getCatalog, getC
 import { useEffect } from 'react';
 import { Plus, UserPlus, Wrench, Package, X } from 'lucide-react';
 import { OrderPartsTab } from '../components/OrderPartsTab';
-import { OrderParamsCard } from '../components/OrderParamsCard';
 import { useOrderAutocomplete } from '../hooks/useOrderAutocomplete';
 import { useLocationContext } from '../context/LocationContext';
 import { getClients, createClient, clientFullName, type Client } from '../api/clients';
@@ -382,23 +381,8 @@ export function CreateOrderPage() {
               <textarea className="glass-textarea" placeholder="Заметки менеджера (видны только сотрудникам)" value={form.manager_notes || ''} onChange={e => setForm(p => ({ ...p, manager_notes: e.target.value }))} rows={2} style={{ marginTop: 8 }} />
             </div>
 
-            <div className="glass-card">
-              <div className="glass-card-legend">Дополнительная информация</div>
-              <div className="glass-grid glass-grid-2">
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, cursor: 'pointer' }}>
-                  <input type="checkbox" checked={form.is_urgent === true} onChange={e => setForm(prev => ({ ...prev, is_urgent: e.target.checked }))} />
-                  Срочный заказ
-                </label>
-                <div>
-                  <label className="glass-label">Предоплата, ₸</label>
-                  <input className="glass-input" type="number" min={0} placeholder="0"
-                    value={form.prepayment ?? ''}
-                    onChange={e => setForm(prev => ({ ...prev, prepayment: e.target.value ? Number(e.target.value) : undefined }))} />
-                </div>
-              </div>
-            </div>
-
-            <OrderParamsCard form={form} setForm={setForm} masters={masters} locations={locations} />
+            {/* Блоки «Дополнительная информация» и «Параметры заказа» скрыты по просьбе:
+                source = 'звонок' (дефолт), локация — из переключателя в шапке, остальное пусто */}
           </>
         )}
 

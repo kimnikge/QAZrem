@@ -1,6 +1,6 @@
 import { FormEvent, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { createOrder, getMasters, getLocations, getOrderGroups, getCatalog, getCatalogDirectory, searchDeviceByImei, type CatalogEntry, type CatalogDirectory, type CreateOrderInput, type Location, type OrderGroup } from '../api';
+import { createOrder, getMasters, getLocations, getOrderGroups, getCatalog, getCatalogDirectory, type CatalogEntry, type CatalogDirectory, type CreateOrderInput, type Location, type OrderGroup } from '../api';
 import { useEffect } from 'react';
 import { Plus, UserPlus, Wrench, Package, X } from 'lucide-react';
 import { OrderPartsTab } from '../components/OrderPartsTab';
@@ -138,28 +138,16 @@ export function CreateOrderPage() {
     setForm(p => ({ ...p, client: { ...p.client, [f]: v } }));
   }
   // Генерация IMEI (15 цифр, контрольная цифра по Луну) — как «Сгенерировать» в ROApp
-  async function generateIdentifier() {
-    const luhn = (base14: number[]): string => {
-      let sum = 0;
-      for (let i = 0; i < 14; i++) {
-        let d = base14[i];
-        if (i % 2 === 1) { d *= 2; if (d > 9) d -= 9; }
-        sum += d;
-      }
-      const check = (10 - (sum % 10)) % 10;
-      return base14.join('') + String(check);
-    };
-    for (let attempt = 0; attempt < 8; attempt++) {
-      const digits = Array.from({ length: 14 }, (_, i) => i === 0 ? 3 + Math.floor(Math.random() * 7) : Math.floor(Math.random() * 10));
-      const candidate = luhn(digits);
-      try {
-        const res = await searchDeviceByImei(candidate.slice(-4));
-        if (res.some((d) => d.imei === candidate)) continue;
-      } catch { /* если поиск недоступен — просто подставляем */ }
-      setDevice('imei', candidate);
-      return;
+  function generateIdentifier() {
+    const base14 = Array.from({ length: 14 }, (_, i) => i === 0 ? 3 + Math.floor(Math.random() * 7) : Math.floor(Math.random() * 10));
+    let sum = 0;
+    for (let i = 0; i < 14; i++) {
+      let d = base14[i];
+      if (i % 2 === 1) { d *= 2; if (d > 9) d -= 9; }
+      sum += d;
     }
-    setDevice('imei', luhn(Array.from({ length: 14 }, (_, i) => i === 0 ? 3 + Math.floor(Math.random() * 7) : Math.floor(Math.random() * 10))));
+    const check = (10 - (sum % 10)) % 10;
+    setDevice('imei', base14.join('') + String(check));
   }
 
   function setDevice(f: 'brand' | 'model' | 'imei' | 'serial_number' | 'color', v: string) {

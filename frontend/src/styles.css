@@ -2309,6 +2309,46 @@ body.dark .ro-table td {
   .order-panel { width: 100vw; padding: 0 12px 16px; }
 }
 
+/* Затемнение и блокировка фоновой страницы, пока открыта карточка заказа */
+.order-panel-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+  background: rgba(15, 15, 20, 0.45);
+  backdrop-filter: blur(2px);
+  animation: fadeIn 0.15s ease;
+}
+body.dark .order-panel-backdrop { background: rgba(0, 0, 0, 0.62); }
+
+/* Подтверждение закрытия карточки с несохранёнными изменениями */
+.order-leave-confirm {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.order-leave-dialog {
+  width: min(460px, 100%);
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+  padding: 20px;
+}
+.order-leave-dialog h3 { margin: 0 0 8px; font-size: 17px; }
+.order-leave-dialog p { margin: 0 0 16px; color: var(--text-muted); font-size: 13px; line-height: 1.45; }
+.order-leave-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.btn-danger {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 8px 16px; background: var(--danger, #dc2626); color: white;
+  border: none; border-radius: 6px; font-size: 14px; cursor: pointer;
+}
+.btn-danger:hover { filter: brightness(0.92); }
+
 .ticket-page { padding-bottom: 72px; }
 .ticket-head { display: flex; align-items: center; gap: 12px; }
 

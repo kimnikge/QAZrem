@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Printer, RefreshCw, Save, Trash2, Wrench, Banknote, MessageSquare, CheckCircle2, Package } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getOrder, getOrderStatuses, updateOrderStatus, updateOrder, deleteOrder, getSettings, getOrderGroups, getOrderCommissions,
@@ -42,6 +42,7 @@ export function OrderDetailPage() {
   const [statusMenu, setStatusMenu] = useState(false);
   const [actionsMenu, setActionsMenu] = useState(false);
   const [printMenu, setPrintMenu] = useState(false);
+  const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
   const [files, setFiles] = useState<OrderFile[]>([]);
   const [templates, setTemplates] = useState<PrintTemplateListItem[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -49,6 +50,7 @@ export function OrderDetailPage() {
   async function load() {
     if (!id) return;
     setLoading(true);
+    setError('');
     try {
       const [o, s] = await Promise.all([getOrder(Number(id)), getOrderStatuses(Number(id))]);
       setOrder(o); setAvailableStatuses(s.available);
@@ -74,18 +76,76 @@ export function OrderDetailPage() {
     return () => { document.body.style.overflow = prev; };
   }, []);
 
-  async function handleSave() {
-    if (!order) return;
+  // Пока открыта карточка заказа, фон не должен получать фокус и клики.
+  useEffect(() => {
+    const background = Array.from(document.querySelectorAll<HTMLElement>('.sidebar, .location-bar, .ro-dashboard'));
+    background.forEach(el => el.setAttribute('inert', ''));
+    return () => background.forEach(el => el.removeAttribute('inert'));
+  }, [id]);
+
+  function hasUnsavedChanges() {
+    if (!order || !editing) return false;
+    return Object.keys(buildOrderPatchBody(order, {
+      editCost, editDiscount, editDiagnosis, editComment, editGroupId,
+    })).length > 0;
+  }
+
+  function requestClose() {
+    setStatusMenu(false); setActionsMenu(false); setPrintMenu(false);
+    if (hasUnsavedChanges()) { setLeaveConfirmOpen(true); return; }
+    navigate('/');
+  }
+
+  async function handleSave(): Promise<boolean> {
+    if (!order) return false;
     setSaving(true);
+    setError('');
     try {
       const body = buildOrderPatchBody(order, { editCost, editDiscount, editDiagnosis, editComment, editGroupId });
       if (Object.keys(body).length > 0) {
         await updateOrder(Number(id), body);
       }
       setEditing(false); await load();
-    } catch (err) { setError(err instanceof Error ? err.message : 'Ошибка сохранения'); }
+      return true;
+    } catch (err) { setError(err instanceof Error ? err.message : 'Ошибка сохранения'); return false; }
     finally { setSaving(false); }
   }
+
+  async function handleSaveAndClose() {
+    const saved = await handleSave();
+    setLeaveConfirmOpen(false);
+    if (saved) navigate('/');
+  }
+
+  function discardChangesAndClose() {
+    setLeaveConfirmOpen(false);
+    setEditing(false);
+    navigate('/');
+  }
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== 'Escape' || e.repeat) return;
+      if (leaveConfirmOpen) { setLeaveConfirmOpen(false); return; }
+      if (statusMenu || actionsMenu || printMenu) {
+        setStatusMenu(false); setActionsMenu(false); setPrintMenu(false);
+        return;
+      }
+      requestClose();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  useEffect(() => {
+    if (!hasUnsavedChanges()) return;
+    function onBeforeUnload(e: BeforeUnloadEvent) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  });
 
   async function handleStatusChange(slug: string) {
     // Проверка: нельзя выдать неоплаченный заказ
@@ -102,6 +162,7 @@ export function OrderDetailPage() {
         return;
       }
     }
+    setError('');
     try { await updateOrderStatus(Number(id), slug); await load(); }
     catch (err) { setError(err instanceof Error ? err.message : 'Ошибка смены статуса'); }
   }
@@ -114,8 +175,7 @@ export function OrderDetailPage() {
   }
 
   if (loading) return <div className="loading">Загрузка...</div>;
-  if (error) return <div className="error-message">{error}</div>;
-  if (!order) return <div className="error-message">Заказ не найден</div>;
+  if (!order) return <div className="error-message">{error || 'Заказ не найден'}</div>;
   const isFinal = order.status_slug === 'completed' || order.status_slug === 'cancelled';
   const statusLabel = STATUS_LABELS[order.status_slug] || order.status_name;
   const finalTotal = Math.max(0, Math.round(Number(order.cost)) - Math.round(Number(order.discount)));
@@ -135,9 +195,12 @@ export function OrderDetailPage() {
   })();
 
   return (
-    <div className="ticket-page order-panel">
+    <>
+    <div className="order-panel-backdrop" aria-hidden="true" onClick={requestClose} />
+    <div className="ticket-page order-panel" role="dialog" aria-modal="true" aria-label={`Заказ №${order.id}`} inert={leaveConfirmOpen}>
+      {error && <div className="error-message" role="alert" style={{ marginTop: 12 }}>{error}</div>}
       <div className="page-header ticket-head">
-        <Link to="/" className="btn-icon" title="К списку заказов"><ArrowLeft size={20} /></Link>
+        <button type="button" className="btn-icon" title="К списку заказов" onClick={requestClose}><ArrowLeft size={20} /></button>
         <h2 style={{ margin: 0 }}>Заказ №{order.id}</h2>
 
         <div className="ticket-status" onClick={() => setStatusMenu(v => !v)}>
@@ -438,7 +501,7 @@ export function OrderDetailPage() {
         {editing ? (
           <>
             <button type="button" className="btn-primary" disabled={saving}
-              onClick={async () => { await handleSave(); navigate('/'); }}>
+              onClick={handleSaveAndClose}>
               {saving ? 'Сохранение...' : 'Сохранить и закрыть'}
             </button>
             <button type="button" className="btn-secondary" onClick={handleSave} disabled={saving}>
@@ -450,7 +513,7 @@ export function OrderDetailPage() {
             {canEditOrder && !isFinal && (
               <button type="button" className="btn-primary" onClick={() => setEditing(true)}>Редактировать</button>
             )}
-            <button type="button" className="btn-secondary" onClick={() => navigate('/')}>К списку</button>
+            <button type="button" className="btn-secondary" onClick={requestClose}>К списку</button>
           </>
         )}
         <div className="ticket-total">
@@ -459,5 +522,26 @@ export function OrderDetailPage() {
         </div>
       </div>
     </div>
+    {leaveConfirmOpen && (
+      <div className="order-leave-confirm" role="presentation" onClick={() => setLeaveConfirmOpen(false)}>
+        <div className="order-leave-dialog" role="dialog" aria-modal="true" aria-labelledby="order-leave-title"
+          onClick={e => e.stopPropagation()}>
+          <h3 id="order-leave-title">Несохранённые изменения</h3>
+          <p>В заказе есть несохранённые изменения. Сохранить их перед закрытием?</p>
+          <div className="order-leave-actions">
+            <button type="button" className="btn-primary" disabled={saving} onClick={handleSaveAndClose}>
+              {saving ? 'Сохраняю…' : 'Сохранить и закрыть'}
+            </button>
+            <button type="button" className="btn-danger" disabled={saving} onClick={discardChangesAndClose}>
+              Отменить изменения
+            </button>
+            <button type="button" className="btn-secondary" disabled={saving} onClick={() => setLeaveConfirmOpen(false)}>
+              Продолжить редактирование
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   );
 }

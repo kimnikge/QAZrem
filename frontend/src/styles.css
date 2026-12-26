@@ -874,10 +874,18 @@ body {
 .ro-cell-price { font-weight: 600; text-align: right; white-space: nowrap; font-family: var(--font-mono); font-size: 13px; color: #141410; }
 
 /* ROAPP-style: meta line under status */
-.ro-status-wrap { display: flex; flex-direction: column; gap: 3px; }
+.ro-status-wrap { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .ro-badge.clickable { cursor: pointer; }
-.ro-badge-arrow { margin-left: 3px; font-size: 9px; opacity: 0.6; }
-.ro-meta-line { font-size: 11px; color: #9ca3af; white-space: nowrap; }
+.ro-status-wrap .ro-badge { gap: 4px; }
+.ro-badge-arrow { margin-left: 2px; font-size: 8px; opacity: 0.6; }
+.ro-meta-line {
+  font-size: 11px;
+  color: #9ca3af;
+  line-height: 1.25;
+  /* Длинные «Имя · дата» переносятся внутри колонки, а не выходят в соседнюю. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
 /* ROAPP-style: overdue dot */
 .ro-overdue-dot {

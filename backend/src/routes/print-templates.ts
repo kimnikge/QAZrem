@@ -68,7 +68,7 @@ function substitute(html: string, data: Record<string, string>): string {
   for (const [key, value] of Object.entries(data)) {
     // Значения из БД (имя клиента, модель, название запчасти) — недоверенные.
     // HTML-таблицы собираются отдельно и уже содержат экранированные ячейки.
-    const safeValue = key === '#ТАБЛИЦА-ЗАПЧАСТЕЙ' || key === '#ТАБЛИЦА-ПЛАТЕЖЕЙ'
+    const safeValue = key === '#ТАБЛИЦА-ЗАПЧАСТЕЙ' || key === '#ТАБЛИЦА-УСЛУГ' || key === '#ТАБЛИЦА-ПЛАТЕЖЕЙ'
       ? value
       : escapeHtml(value);
     result = result.split(key).join(safeValue);

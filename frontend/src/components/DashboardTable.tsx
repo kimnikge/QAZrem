@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { type Order } from '../api';
-import { STATUS_TRANSITIONS, STATUS_LABELS_SHORT, STATUS_CSS, STATUS_COLORS } from '../constants';
+import { STATUS_TRANSITIONS, STATUS_LABELS_SHORT, STATUS_CSS } from '../constants';
+import { StatusMenu } from './StatusMenu';
 
 export type ColumnKey = 'id' | 'status' | 'priority' | 'deadline' | 'client' | 'device' | 'issue' | 'master' | 'group' | 'cost';
 
@@ -61,6 +63,8 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
   selected, onToggleSelect, onToggleSelectAll }: Props) {
 
   const [copiedImei, setCopiedImei] = useState<number | null>(null);
+  // Меню статуса рендерим через portal: .ro-table-wrap{overflow:auto} обрезал его по высоте таблицы.
+  const [statusMenuPos, setStatusMenuPos] = useState<{ left: number; top: number } | null>(null);
 
   function copyImei(e: React.MouseEvent, orderId: number, imei: string) {
     e.stopPropagation();
@@ -112,20 +116,26 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
         return <td key={key} style={{ position: 'relative' }}>
           <div className="ro-status-wrap">
             <span className={`ro-badge ${STATUS_CSS[o.status_slug]}${available.length > 0 ? ' clickable' : ''}`}
-              onClick={(e) => { e.stopPropagation(); if (available.length > 0) onStatusDropdownChange(isOpen ? null : o.id); }}>
+              onClick={(e) => {
+                e.stopPropagation();
+                if (available.length === 0) return;
+                if (isOpen) { onStatusDropdownChange(null); return; }
+                const rect = e.currentTarget.getBoundingClientRect();
+                setStatusMenuPos({ left: rect.left, top: rect.bottom + 4 });
+                onStatusDropdownChange(o.id);
+              }}>
               {STATUS_LABELS_SHORT[o.status_slug]}{available.length > 0 && <span className="ro-badge-arrow">▾</span>}
             </span>
             <span className="ro-meta-line">{o.created_by_name || ''}{o.created_by_name && o.created_at ? ' · ' : ''}{o.created_at ? new Date(o.created_at).toLocaleDateString() : ''}</span>
           </div>
-          {isOpen && available.length > 0 && (
-            <div className="status-dropdown" onClick={e => e.stopPropagation()}>
-              {available.map(slug => (
-                <button key={slug} className="status-dropdown-item"
-                  style={{ borderLeft: `3px solid ${STATUS_COLORS[slug] || '#6b7280'}` }}
-                  onClick={() => onStatusChange(o.id, slug)}>
-                  <span className="status-dropdown-dot" style={{ background: STATUS_COLORS[slug] || '#6b7280' }} />{STATUS_LABELS_SHORT[slug]}
-                </button>))}
-            </div>
+          {isOpen && available.length > 0 && statusMenuPos && createPortal(
+            <div className="status-dropdown status-dropdown-floating"
+              style={{ left: statusMenuPos.left, top: statusMenuPos.top }}
+              onClick={e => e.stopPropagation()}>
+              <StatusMenu currentSlug={o.status_slug} allowedSlugs={available}
+                onSelect={slug => onStatusChange(o.id, slug)} />
+            </div>,
+            document.body
           )}
         </td>;
       }

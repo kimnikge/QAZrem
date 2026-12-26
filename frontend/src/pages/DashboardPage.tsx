@@ -9,7 +9,7 @@ import { DashboardTable, loadColumnOrder, resetColumnOrder, type ColumnKey } fro
 import { QuickFilters } from '../components/QuickFilters';
 import { OrderSummary } from '../components/OrderSummary';
 import { LayoutList, Kanban, Download, RotateCcw, Maximize2, Minimize2, Filter, X } from 'lucide-react';
-import { STATUS_LABELS } from '../constants';
+import { ORDER_STATUSES, STATUS_GROUPS, STATUS_LABELS, isStatusTransitionAllowed } from '../constants';
 
 const apiUrl = import.meta.env.VITE_API_URL || '/api';
 
@@ -42,6 +42,7 @@ export function DashboardPage() {
   const [compact, setCompact] = useState(false);
   const [modalOrder, setModalOrder] = useState<Order | null>(null);
   const [statusDropdownId, setStatusDropdownId] = useState<number | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
 
   // Filters
   const [showFilters, setShowFilters] = useState(false);
@@ -90,20 +91,37 @@ export function DashboardPage() {
     if (statusDropdownId === null) return;
     function onClick() { setStatusDropdownId(null); }
     document.addEventListener('click', onClick);
-    return () => document.removeEventListener('click', onClick);
+    window.addEventListener('scroll', onClick, true);
+    window.addEventListener('resize', onClick);
+    return () => {
+      document.removeEventListener('click', onClick);
+      window.removeEventListener('scroll', onClick, true);
+      window.removeEventListener('resize', onClick);
+    };
   }, [statusDropdownId]);
 
   async function handleQuickStatusChange(orderId: number, slug: string) {
+    setStatusError(null);
     try {
       await updateOrderStatus(orderId, slug);
-      setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status_slug: slug, status_name: STATUS_LABELS[slug] || slug } : o));
       setStatusDropdownId(null);
-    } catch (err) { console.error('Ошибка смены статуса:', err); }
+      const isFinal = slug === 'completed' || slug === 'cancelled';
+      setOrders(prev => prev.map(o => o.id === orderId
+        ? { ...o, status_slug: slug, status_name: STATUS_LABELS[slug] || slug, is_overdue: isFinal ? false : o.is_overdue }
+        : o));
+      // Перечитываем список: активная вкладка/фильтры могли перестать подходить под новый статус.
+      getOrders(buildParams()).then(res => setOrders(res.orders)).catch(console.error);
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : 'Не удалось сменить статус');
+    }
   }
 
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [bulkStatus, setBulkStatus] = useState('');
   const [bulkBusy, setBulkBusy] = useState(false);
+  const selectedOrders = orders.filter(o => selectedIds.has(o.id));
+  const bulkAllowed = selectedOrders.length === 0 ? [] : ORDER_STATUSES.filter(slug =>
+    selectedOrders.every(o => isStatusTransitionAllowed(o.status_slug, slug)));
 
   // Шорткат «/» — фокус в поиск, как в ROApp
   useEffect(() => {
@@ -119,12 +137,17 @@ export function DashboardPage() {
 
   async function applyBulkStatus() {
     if (!bulkStatus || selectedIds.size === 0) return;
+    if (!bulkAllowed.some(slug => slug === bulkStatus)) return;
     setBulkBusy(true);
+    setStatusError(null);
     try {
-      for (const id of selectedIds) {
-        await updateOrderStatus(id, bulkStatus).catch(() => {});
+      const failed: string[] = [];
+      for (const order of selectedOrders) {
+        try { await updateOrderStatus(order.id, bulkStatus); }
+        catch (err) { failed.push(`№${order.id}: ${err instanceof Error ? err.message : 'ошибка'}`); }
       }
-      setOrders(prev => prev.map(o => selectedIds.has(o.id) ? { ...o, status_slug: bulkStatus, status_name: STATUS_LABELS[bulkStatus] || bulkStatus } : o));
+      if (failed.length > 0) setStatusError(`Не удалось сменить статус: ${failed.join('; ')}`);
+      try { const res = await getOrders(buildParams()); setOrders(res.orders); } catch (err) { console.error(err); }
       setSelectedIds(new Set());
       setBulkStatus('');
     } finally { setBulkBusy(false); }
@@ -246,28 +269,44 @@ export function DashboardPage() {
         </>)}
       </div>
 
+      {statusError && (
+        <div className="error-message" role="alert" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <span style={{ flex: 1 }}>{statusError}</span>
+          <button type="button" onClick={() => setStatusError(null)} aria-label="Закрыть сообщение"
+            style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontSize: 18, lineHeight: 1 }}>×</button>
+        </div>
+      )}
+
       {loading ? <div className="loading">Загрузка...</div> : (
         view === 'board' ? (
-          <BoardView orders={orders} canChangeStatus={canChangeStatus} onOrderUpdated={handleModalRefresh} onCardOpen={o => navigate(`/orders/${o.id}`)} />
+          <BoardView orders={orders} canChangeStatus={canChangeStatus} onOrderUpdated={handleModalRefresh}
+            onCardOpen={o => navigate(`/orders/${o.id}`)} onError={setStatusError} />
         ) : (
           <>
-          {selectedIds.size > 0 && (
+          {canChangeStatus && selectedIds.size > 0 && (
             <div className="ro-bulk">
               <span>Выбрано: {selectedIds.size}</span>
-              <select value={bulkStatus} onChange={e => setBulkStatus(e.target.value)}>
-                <option value="">— сменить статус —</option>
-                {Object.entries(STATUS_LABELS).map(([slug, label]) => <option key={slug} value={slug}>{label}</option>)}
+              <select value={bulkAllowed.some(slug => slug === bulkStatus) ? bulkStatus : ''}
+                onChange={e => setBulkStatus(e.target.value)} disabled={bulkAllowed.length === 0 || bulkBusy}>
+                <option value="">{bulkAllowed.length === 0 ? '— нет доступных переходов —' : '— сменить статус —'}</option>
+                {STATUS_GROUPS.map(group => {
+                  const groupSlugs = group.slugs.filter(slug => bulkAllowed.some(s => s === slug));
+                  if (groupSlugs.length === 0) return null;
+                  return <optgroup key={group.key} label={group.label}>
+                    {groupSlugs.map(slug => <option key={slug} value={slug}>{STATUS_LABELS[slug] || slug}</option>)}
+                  </optgroup>;
+                })}
               </select>
-              <button className="ro-btn-primary" disabled={!bulkStatus || bulkBusy} onClick={applyBulkStatus}>
+              <button className="ro-btn-primary" disabled={!bulkStatus || !bulkAllowed.some(slug => slug === bulkStatus) || bulkBusy} onClick={applyBulkStatus}>
                 {bulkBusy ? 'Применяю…' : 'Применить'}
               </button>
               <button className="btn-secondary" onClick={() => setSelectedIds(new Set())}>Снять выбор</button>
             </div>
           )}
           <DashboardTable orders={orders} compact={compact} colOrder={colOrder} dragCol={dragCol}
-            selected={selectedIds}
-            onToggleSelect={(id) => setSelectedIds(prev => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next; })}
-            onToggleSelectAll={() => setSelectedIds(prev => prev.size === orders.length ? new Set() : new Set(orders.map(o => o.id)))}
+            selected={canChangeStatus ? selectedIds : undefined}
+            onToggleSelect={canChangeStatus ? (id) => setSelectedIds(prev => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next; }) : undefined}
+            onToggleSelectAll={canChangeStatus ? () => setSelectedIds(prev => prev.size === orders.length ? new Set() : new Set(orders.map(o => o.id))) : undefined}
             statusDropdownId={statusDropdownId} canChangeStatus={canChangeStatus}
             onColOrderChange={setColOrder} onDragColChange={setDragCol}
             onStatusDropdownChange={setStatusDropdownId} onStatusChange={handleQuickStatusChange} onRowClick={o => navigate(`/orders/${o.id}`)} />

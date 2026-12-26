@@ -3,16 +3,17 @@ import { DndContext, type DragEndEvent, type DragStartEvent, PointerSensor, useS
 import { BoardColumn } from './BoardColumn';
 import { updateOrderStatus } from '../api';
 import type { Order } from '../api';
-import { ORDER_STATUSES, STATUS_TRANSITIONS } from '../constants';
+import { ORDER_STATUSES, isStatusTransitionAllowed } from '../constants';
 
 interface Props {
   orders: Order[];
   canChangeStatus: boolean;
   onOrderUpdated: () => void;
   onCardOpen: (order: Order) => void;
+  onError?: (message: string) => void;
 }
 
-export function BoardView({ orders, canChangeStatus, onOrderUpdated, onCardOpen }: Props) {
+export function BoardView({ orders, canChangeStatus, onOrderUpdated, onCardOpen, onError }: Props) {
   const [draggingId, setDraggingId] = useState<string | null>(null);
 
   const sensors = useSensors(
@@ -38,14 +39,17 @@ export function BoardView({ orders, canChangeStatus, onOrderUpdated, onCardOpen 
     if (order.status_slug === newStatus) return;
 
     // Проверяем допустимость перехода
-    const allowed = (STATUS_TRANSITIONS[order.status_slug] || []) as readonly string[];
-    if (!allowed.includes(newStatus)) return;
+    if (!isStatusTransitionAllowed(order.status_slug, newStatus)) {
+      onError?.(`Переход из статуса «${order.status_slug}» в «${newStatus}» недоступен`);
+      return;
+    }
 
     try {
       await updateOrderStatus(Number(orderId), newStatus);
       onOrderUpdated();
     } catch (err) {
       console.error('Ошибка смены статуса:', err);
+      onError?.(err instanceof Error ? err.message : 'Не удалось сменить статус');
     }
   }
 

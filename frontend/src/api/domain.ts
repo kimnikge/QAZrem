@@ -72,6 +72,28 @@ export const STATUS_TRANSITIONS: Record<string, readonly OrderStatusSlug[]> = {
   cancelled: [],
 };
 
+/**
+ * Группы статусов для меню смены статуса (как в ROApp).
+ * Только отображение — допустимость переходов по-прежнему задаёт STATUS_TRANSITIONS.
+ */
+export const STATUS_GROUPS: ReadonlyArray<{
+  key: string;
+  label: string;
+  slugs: readonly OrderStatusSlug[];
+}> = [
+  { key: 'new', label: 'Новые', slugs: ['new'] },
+  { key: 'work', label: 'В работе', slugs: ['diagnosis', 'repair'] },
+  { key: 'waiting', label: 'Отложенные', slugs: ['waiting_parts'] },
+  { key: 'ready', label: 'Готовые', slugs: ['ready'] },
+  { key: 'completed', label: 'Закрытые успешно', slugs: ['completed'] },
+  { key: 'cancelled', label: 'Закрытые неуспешно', slugs: ['cancelled'] },
+];
+
+/** Единая проверка перехода — та же карта STATUS_TRANSITIONS, что и на бэкенде. */
+export function isStatusTransitionAllowed(from: string, to: string): boolean {
+  return (STATUS_TRANSITIONS[from] || []).includes(to as OrderStatusSlug);
+}
+
 export const PRIORITIES = ['normal', 'urgent', 'critical'] as const;
 export type Priority = typeof PRIORITIES[number];
 

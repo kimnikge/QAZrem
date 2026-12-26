@@ -11,6 +11,7 @@ import { OrderInfoCard } from '../components/OrderInfoCard';
 import { OrderPaymentsCard } from '../components/OrderPaymentsCard';
 import { OrderPartsSection } from '../components/OrderPartsSection';
 import { OrderReservationsSection } from '../components/OrderReservationsSection';
+import { StatusMenu } from '../components/StatusMenu';
 import { STATUS_LABELS } from '../constants';
 import { buildOrderPatchBody } from '../utils';
 
@@ -143,12 +144,9 @@ export function OrderDetailPage() {
           <span className="ro-badge">{statusLabel} <span style={{ opacity: 0.6 }}>▾</span></span>
           {statusMenu && canEditOrder && availableStatuses.length > 0 && (
             <div className="ticket-menu" onClick={e => e.stopPropagation()}>
-              {availableStatuses.map(s => (
-                <button key={s.slug} className="ticket-menu-item"
-                  onClick={() => { setStatusMenu(false); handleStatusChange(s.slug); }}>
-                  {STATUS_LABELS[s.slug] || s.name}
-                </button>
-              ))}
+              <StatusMenu currentSlug={order.status_slug}
+                allowedSlugs={availableStatuses.map(s => s.slug)}
+                onSelect={slug => { setStatusMenu(false); handleStatusChange(slug); }} />
             </div>
           )}
         </div>

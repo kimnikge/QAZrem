@@ -841,9 +841,17 @@ body {
   color: var(--text);
 }
 
-.ro-row { cursor: pointer; transition: background 0.1s; position: relative; }
-/* Левая цветная полоса статуса — signature element */
-.ro-row::before {
+.ro-row { cursor: pointer; transition: background 0.1s; }
+.ro-row:hover { background: #f8f7f4; }
+.ro-row.overdue { background: #fef6f4; }
+/*
+ * Полоска «просрочено» рисуется внутри первой ячейки, а не через ::before на <tr>.
+ * Псевдоэлемент табличной строки браузер оборачивает в анонимную table-cell:
+ * в tbody появляется лишняя первая колонка, и все данные строки съезжают
+ * на одну колонку вправо относительно шапки.
+ */
+.ro-row.overdue > td:first-child { position: relative; }
+.ro-row.overdue > td:first-child::before {
   content: '';
   position: absolute;
   left: 0;
@@ -851,12 +859,9 @@ body {
   bottom: 2px;
   width: 3px;
   border-radius: 0 2px 2px 0;
-  background: transparent;
-  transition: background 0.2s;
+  background: #ef4444;
+  pointer-events: none;
 }
-.ro-row:hover { background: #f8f7f4; }
-.ro-row.overdue { background: #fef6f4; }
-.ro-row.overdue::before { background: #ef4444; }
 .ro-row:last-child td { border-bottom: none; }
 
 .ro-cell-id { font-weight: 600; color: var(--primary); font-size: 13px; font-family: var(--font-mono); }

@@ -182,7 +182,7 @@ export function AnalyticsPage() {
                   <td style={m ? { color: m.color, fontWeight: 500 } : {}}>{m?.name || '—'}</td>
                   <td><span className={`ro-badge s-${o.status_slug}`}>{STATUS_LABELS_SHORT[o.status_slug]}</span></td>
                   <td>{o.priority !== 'normal' && <span className={`ro-priority ${o.priority}`}>{o.priority === 'urgent' ? 'Срочно' : 'Критично'}</span>}</td>
-                  <td className="ro-cell-client"><strong>{o.client_name}</strong><span>{o.client_phone}</span></td>
+                  <td><div className="ro-cell-client"><strong>{o.client_name}</strong><span>{o.client_phone}</span></div></td>
                   <td>{o.brand} {o.model}</td>
                   <td className="ro-cell-price">{Math.round(Number(o.cost))} ₸</td>
                 </tr>

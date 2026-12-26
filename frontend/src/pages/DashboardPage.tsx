@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useLocationContext } from '../context/LocationContext';
 import { BoardView } from '../components/BoardView';
 import { OrderModal } from '../components/OrderModal';
-import { DashboardTable, loadColumnOrder, type ColumnKey } from '../components/DashboardTable';
+import { DashboardTable, loadColumnOrder, resetColumnOrder, type ColumnKey } from '../components/DashboardTable';
 import { QuickFilters } from '../components/QuickFilters';
 import { OrderSummary } from '../components/OrderSummary';
 import { LayoutList, Kanban, Download, RotateCcw, Maximize2, Minimize2, Filter, X } from 'lucide-react';
@@ -240,7 +240,7 @@ export function DashboardPage() {
           <button className={`view-toggle-btn${view === 'board' ? ' active' : ''}`} onClick={() => setView('board')}><Kanban size={14} /> Доска</button>
         </div>
         {view === 'table' && (<>
-          <button className="btn-reset-cols" onClick={() => { const def = loadColumnOrder(); setColOrder(def); }} title="Вернуть порядок колонок по умолчанию"><RotateCcw size={12} /> Сбросить</button>
+          <button className="btn-reset-cols" onClick={() => setColOrder(resetColumnOrder())} title="Вернуть порядок колонок по умолчанию"><RotateCcw size={12} /> Сбросить</button>
           <button className="btn-reset-cols" onClick={() => setCompact(!compact)} title={compact ? 'Обычный режим' : 'Компактный режим'}>
             {compact ? <Maximize2 size={12} /> : <Minimize2 size={12} />}{compact ? ' Обычный' : ' Компактно'}</button>
         </>)}

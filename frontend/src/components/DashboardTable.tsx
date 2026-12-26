@@ -15,14 +15,29 @@ export function loadColumnOrder(): ColumnKey[] {
   try {
     const saved = localStorage.getItem('qazrem_columns');
     if (saved) {
-      const parsed = JSON.parse(saved) as ColumnKey[];
-      if (defaultColumns.every(c => parsed.includes(c.key)) && parsed.length === defaultColumns.length) return parsed;
+      const parsed: unknown = JSON.parse(saved);
+      const keys = defaultColumns.map(c => c.key) as string[];
+      if (
+        Array.isArray(parsed) &&
+        parsed.length === keys.length &&
+        new Set(parsed).size === keys.length &&
+        parsed.every(k => typeof k === 'string' && keys.includes(k))
+      ) return parsed as ColumnKey[];
     }
   } catch {}
   return defaultColumns.map(c => c.key);
 }
 
-export function saveColumnOrder(order: ColumnKey[]) { localStorage.setItem('qazrem_columns', JSON.stringify(order)); }
+export function saveColumnOrder(order: ColumnKey[]) {
+  try { localStorage.setItem('qazrem_columns', JSON.stringify(order)); } catch {}
+}
+
+// Сброс порядка колонок: не читаем localStorage (там лежит текущий порядок),
+// а удаляем сохранённое значение и возвращаем порядок по умолчанию.
+export function resetColumnOrder(): ColumnKey[] {
+  try { localStorage.removeItem('qazrem_columns'); } catch {}
+  return defaultColumns.map(c => c.key);
+}
 
 interface Props {
   orders: Order[];
@@ -59,14 +74,6 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
     id: 80, status: 132, priority: 44, deadline: 70, client: 152,
     device: 172, issue: 168, master: 110, group: 92, cost: 92,
   };
-  const firstKey = colOrder[0];
-  const lastKey = colOrder[colOrder.length - 1];
-  const leftOffset = onToggleSelect ? 32 : 0;
-  // Колонки не закрепляем: при перетаскивании sticky-ячейки наезжали на соседние
-  // и получалась «каша». Закреплён только столбец с чекбоксами.
-  void firstKey; void lastKey; void leftOffset;
-  const stickyFor = (_key: ColumnKey) => ({ cls: '', style: {} as React.CSSProperties });
-
   function moveColumn(from: ColumnKey, to: ColumnKey) {
     if (!from || !to || from === to) return;
     const no = [...colOrder];
@@ -94,11 +101,9 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
   }
 
   function renderCell(key: ColumnKey, o: Order) {
-    const st = stickyFor(key);
-    const sticky = st.cls;
     switch (key) {
       case 'id':
-        return <td key={key} className={`ro-cell-id${sticky}`} style={{ fontWeight: 600, ...st.style }}>
+        return <td key={key} className="ro-cell-id" style={{ fontWeight: 600 }}>
           №{o.id}{o.is_overdue && <span className="ro-overdue-dot" title="Просрочен">!</span>}
         </td>;
       case 'status': {
@@ -134,9 +139,11 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
           {o.deadline ? new Date(o.deadline).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }) : '—'}
         </td>;
       case 'client':
-        return <td key={key} className="ro-cell-client">
-          <div className="ro-client-name">{o.client_name}</div>
-          <div className="ro-client-phone">{o.client_phone}</div>
+        return <td key={key}>
+          <div className="ro-cell-client">
+            <div className="ro-client-name">{o.client_name}</div>
+            <div className="ro-client-phone">{o.client_phone}</div>
+          </div>
         </td>;
       case 'device':
         return <td key={key} className="ro-cell-device">
@@ -157,7 +164,7 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
           <span className={o.group_name ? 'ro-group-tag' : 'ro-group-empty'}>{o.group_name || '—'}</span>
         </td>;
       case 'cost':
-        return <td key={key} className={`ro-cell-price${sticky}`} style={{ fontWeight: 600, ...st.style }}>
+        return <td key={key} className="ro-cell-price" style={{ fontWeight: 600 }}>
           {Math.round(Number(o.cost)) > 0 ? `${Math.round(Number(o.cost))} ₸` : '0 ₸'}
         </td>;
       default:
@@ -182,10 +189,9 @@ export function DashboardTable({ orders, compact, colOrder, dragCol, statusDropd
           )}
           {colOrder.map(key => {
             const col = defaultColumns.find(c => c.key === key)!;
-            const st = stickyFor(key);
-            return <th key={key} className={st.cls.trim()} data-col={key}
+            return <th key={key} data-col={key}
               onMouseDown={e => startColumnDrag(e, key)}
-              style={{ ...st.style, cursor: 'grab', opacity: dragCol === key ? 0.4 : 1, transition: 'opacity 0.15s' }}
+              style={{ cursor: 'grab', opacity: dragCol === key ? 0.4 : 1, transition: 'opacity 0.15s' }}
               title="Перетащите чтобы изменить порядок">{col.label}</th>;
           })}
         </tr></thead>

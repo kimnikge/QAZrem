@@ -74,6 +74,7 @@ export function SettingsPage() {
   }
 
   useEffect(() => { load(); loadGroups(); loadLocations(); }, []);
+  useEffect(() => { if (tab === 'templates') loadTemplates(); }, [tab]);
 
   async function loadTemplates() {
     setTemplatesLoading(true);

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { pool } from '../db/pool.js';
 import { NotFoundError } from '../lib/errors.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { PRIORITY_LABELS } from '../types/domain.js';
 
 export const printTemplatesRouter = Router();
 
@@ -18,6 +19,11 @@ const templateSchema = z.object({
 const AVAILABLE_VARIABLES = [
   { key: '#ЗАКАЗ-НОМЕР', label: 'Номер заказа', group: 'Заказ' },
   { key: '#ДАТА-ЗАКАЗ-СОЗДАН', label: 'Дата создания заказа', group: 'Заказ' },
+  { key: '#ДАТА-ВЫДАЧИ', label: 'Дата выдачи', group: 'Заказ' },
+  { key: '#СРОК', label: 'Срок выполнения', group: 'Заказ' },
+  { key: '#ТИП-ЗАКАЗА', label: 'Тип заказа', group: 'Заказ' },
+  { key: '#ГАРАНТИЯ', label: 'Гарантийный случай (Да/Нет)', group: 'Заказ' },
+  { key: '#ПРИОРИТЕТ', label: 'Приоритет', group: 'Заказ' },
   { key: '#ДАТА-СЕГОДНЯ', label: 'Сегодняшняя дата', group: 'Дата' },
   { key: '#КЛИЕНТ-ИМЯ', label: 'Имя клиента', group: 'Клиент' },
   { key: '#КЛИЕНТ-ТЕЛЕФОН', label: 'Телефон клиента', group: 'Клиент' },
@@ -38,8 +44,11 @@ const AVAILABLE_VARIABLES = [
   { key: '#СКИДКА', label: 'Скидка', group: 'Финансы' },
   { key: '#ИТОГО', label: 'Итого (стоимость − скидка)', group: 'Финансы' },
   { key: '#ПРЕДОПЛАТА', label: 'Предоплата', group: 'Финансы' },
+  { key: '#ОПЛАЧЕНО', label: 'Оплачено всего', group: 'Финансы' },
+  { key: '#ОСТАТОК', label: 'Остаток к оплате', group: 'Финансы' },
   { key: '#К-ОПЛАТЕ', label: 'К оплате', group: 'Финансы' },
   { key: '#ТАБЛИЦА-ЗАПЧАСТЕЙ', label: 'Таблица запчастей', group: 'Таблицы' },
+  { key: '#ТАБЛИЦА-УСЛУГ', label: 'Таблица услуг', group: 'Таблицы' },
   { key: '#ТАБЛИЦА-ПЛАТЕЖЕЙ', label: 'Таблица платежей', group: 'Таблицы' },
   { key: '#ПОДПИСЬ', label: 'Подпись (QAZRem CRM)', group: 'Прочие' },
 ];
@@ -70,6 +79,11 @@ function substitute(html: string, data: Record<string, string>): string {
 const SAMPLE_DATA: Record<string, string> = {
   '#ЗАКАЗ-НОМЕР': '2024',
   '#ДАТА-ЗАКАЗ-СОЗДАН': new Date().toLocaleDateString('ru-RU'),
+  '#ДАТА-ВЫДАЧИ': '25.12.2024',
+  '#СРОК': '28.12.2024',
+  '#ТИП-ЗАКАЗА': 'Платный',
+  '#ГАРАНТИЯ': 'Нет',
+  '#ПРИОРИТЕТ': 'Обычный',
   '#ДАТА-СЕГОДНЯ': new Date().toLocaleDateString('ru-RU'),
   '#КЛИЕНТ-ИМЯ': 'Иванов Иван',
   '#КЛИЕНТ-ТЕЛЕФОН': '+7 (777) 123-45-67',
@@ -90,8 +104,11 @@ const SAMPLE_DATA: Record<string, string> = {
   '#СКИДКА': '5000',
   '#ИТОГО': '40000',
   '#ПРЕДОПЛАТА': '10000',
+  '#ОПЛАЧЕНО': '10000',
+  '#ОСТАТОК': '30000',
   '#К-ОПЛАТЕ': '30000',
   '#ТАБЛИЦА-ЗАПЧАСТЕЙ': '<table><thead><tr><th>Наименование</th><th>Кол-во</th><th>Цена</th></tr></thead><tbody><tr><td>Дисплей iPhone 15 Pro</td><td>1</td><td>35000 ₸</td></tr><tr><td>Клей B7000</td><td>1</td><td>2000 ₸</td></tr></tbody></table>',
+  '#ТАБЛИЦА-УСЛУГ': '<table><thead><tr><th>Наименование</th><th>Кол-во</th><th>Цена</th><th>Сумма</th></tr></thead><tbody><tr><td>Диагностика</td><td>1</td><td>5000 ₸</td><td>5000 ₸</td></tr></tbody></table>',
   '#ТАБЛИЦА-ПЛАТЕЖЕЙ': '<table><thead><tr><th>Сумма</th><th>Способ</th><th>Дата</th></tr></thead><tbody><tr><td>10000 ₸</td><td>Наличные</td><td>' + new Date().toLocaleDateString('ru-RU') + '</td></tr></tbody></table>',
   '#ПОДПИСЬ': 'Документ создан автоматически в QAZRem CRM',
 };
@@ -121,7 +138,7 @@ printTemplatesRouter.get('/preview/:orderId', async (req, res, next) => {
 
     const orderResult = await pool.query(
       `SELECT o.id, o.issue_description, o.diagnosis, o.cost, o.discount,
-        o.prepaid, o.created_at,
+        o.prepaid, o.created_at, o.completed_at, o.deadline, o.priority, o.order_type,
         os.name AS status_name,
         d.brand, d.model, d.imei, d.serial_number, d.color,
         c.name AS client_name, c.phone AS client_phone, c.email AS client_email, c.address AS client_address,
@@ -150,6 +167,13 @@ printTemplatesRouter.get('/preview/:orderId', async (req, res, next) => {
       [orderId]
     );
 
+    const servicesResult = await pool.query(
+      `SELECT osrv.quantity, osrv.price_at_moment, s.name AS service_name
+       FROM order_services osrv JOIN services s ON s.id = osrv.service_id
+       WHERE osrv.order_id = $1 ORDER BY osrv.id`,
+      [orderId]
+    );
+
     const order = orderResult.rows[0];
     const finalCost = Math.max(0, Number(order.cost) - Number(order.discount));
     const toPay = Math.max(0, finalCost - Number(order.prepaid));
@@ -168,6 +192,16 @@ printTemplatesRouter.get('/preview/:orderId', async (req, res, next) => {
       paymentsTable += '</tbody></table>';
     } else paymentsTable = '<p style="color:#999">—</p>';
 
+    let servicesTable = '';
+    if (servicesResult.rows.length > 0) {
+      servicesTable = '<table><thead><tr><th>Наименование</th><th>Кол-во</th><th>Цена</th><th>Сумма</th></tr></thead><tbody>';
+      for (const s of servicesResult.rows) {
+        const price = Math.round(Number(s.price_at_moment));
+        servicesTable += `<tr><td>${escapeHtml(s.service_name)}</td><td>${s.quantity}</td><td>${price} ₸</td><td>${price * Number(s.quantity)} ₸</td></tr>`;
+      }
+      servicesTable += '</tbody></table>';
+    } else servicesTable = '<p style="color:#999">—</p>';
+
     let templateContent: string;
     if (templateId) {
       const tpl = await pool.query('SELECT content FROM print_templates WHERE id = $1', [templateId]);
@@ -184,6 +218,11 @@ printTemplatesRouter.get('/preview/:orderId', async (req, res, next) => {
     const data: Record<string, string> = {
       '#ЗАКАЗ-НОМЕР': String(order.id),
       '#ДАТА-ЗАКАЗ-СОЗДАН': new Date(order.created_at).toLocaleDateString('ru-RU'),
+      '#ДАТА-ВЫДАЧИ': order.completed_at ? new Date(order.completed_at).toLocaleDateString('ru-RU') : '—',
+      '#СРОК': order.deadline ? new Date(order.deadline).toLocaleDateString('ru-RU') : '—',
+      '#ТИП-ЗАКАЗА': order.order_type === 'warranty' ? 'По гарантии' : 'Платный',
+      '#ГАРАНТИЯ': order.order_type === 'warranty' ? 'Да' : 'Нет',
+      '#ПРИОРИТЕТ': PRIORITY_LABELS[order.priority as keyof typeof PRIORITY_LABELS] || order.priority || '—',
       '#ДАТА-СЕГОДНЯ': new Date().toLocaleDateString('ru-RU'),
       '#КЛИЕНТ-ИМЯ': order.client_name || '—',
       '#КЛИЕНТ-ТЕЛЕФОН': order.client_phone || '—',
@@ -204,8 +243,11 @@ printTemplatesRouter.get('/preview/:orderId', async (req, res, next) => {
       '#СКИДКА': String(Math.round(Number(order.discount))),
       '#ИТОГО': String(finalCost),
       '#ПРЕДОПЛАТА': String(Math.round(Number(order.prepaid))),
+      '#ОПЛАЧЕНО': String(paymentsResult.rows.reduce((sum, p) => sum + Math.round(Number(p.amount)), 0)),
+      '#ОСТАТОК': String(Math.max(0, finalCost - paymentsResult.rows.reduce((sum, p) => sum + Math.round(Number(p.amount)), 0))),
       '#К-ОПЛАТЕ': String(toPay),
       '#ТАБЛИЦА-ЗАПЧАСТЕЙ': partsTable,
+      '#ТАБЛИЦА-УСЛУГ': servicesTable,
       '#ТАБЛИЦА-ПЛАТЕЖЕЙ': paymentsTable,
       '#ПОДПИСЬ': 'Документ создан автоматически в QAZRem CRM',
     };
@@ -216,8 +258,9 @@ printTemplatesRouter.get('/preview/:orderId', async (req, res, next) => {
   }
 });
 
-// GET /print-templates — список (admin), ?lang=
-printTemplatesRouter.get('/', requireRole('admin'), async (req, res, next) => {
+// GET /print-templates — список шаблонов для печати (все авторизованные роли), ?lang=
+// Редактирование ниже остаётся только для admin.
+printTemplatesRouter.get('/', async (req, res, next) => {
   try {
     const lang = req.query.lang as string | undefined;
     let sql = 'SELECT id, name, is_default, lang, created_at, updated_at FROM print_templates';

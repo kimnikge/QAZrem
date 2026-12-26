@@ -43,6 +43,7 @@ export function OrderDetailPage() {
   const [actionsMenu, setActionsMenu] = useState(false);
   const [printMenu, setPrintMenu] = useState(false);
   const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
+  const [printSelected, setPrintSelected] = useState<number[]>([]);
   const [files, setFiles] = useState<OrderFile[]>([]);
   const [templates, setTemplates] = useState<PrintTemplateListItem[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -180,6 +181,14 @@ export function OrderDetailPage() {
   const statusLabel = STATUS_LABELS[order.status_slug] || order.status_name;
   const finalTotal = Math.max(0, Math.round(Number(order.cost)) - Math.round(Number(order.discount)));
   const paidTotal = order.payments.filter(p => !p.refunded_at).reduce((sum, p) => sum + Math.round(Number(p.amount)), 0);
+  const togglePrintTemplate = (templateId: number) => {
+    setPrintSelected(prev => prev.includes(templateId) ? prev.filter(id => id !== templateId) : [...prev, templateId]);
+  };
+  const printSelectedTemplates = () => {
+    if (printSelected.length === 0) return;
+    setPrintMenu(false);
+    navigate(`/print-order/${order.id}?${printSelected.map(id => `template=${id}`).join('&')}`);
+  };
 
   // Лента событий как в ROApp: сгруппирована по датам
   const eventGroups = (() => {
@@ -218,16 +227,29 @@ export function OrderDetailPage() {
           <div className="ticket-status" onClick={() => setPrintMenu(v => !v)}>
             <button className="btn-icon" title="Печать"><Printer size={18} /></button>
             {printMenu && (
-              <div className="ticket-menu" onClick={e => e.stopPropagation()}>
-                <button className="ticket-menu-item" onClick={() => { setPrintMenu(false); navigate(`/print-order/${order.id}`); }}>
-                  Печать (по умолчанию)
-                </button>
-                {templates.map(t => (
-                  <button key={t.id} className="ticket-menu-item"
-                    onClick={() => { setPrintMenu(false); navigate(`/print-order/${order.id}?template=${t.id}`); }}>
-                    {t.name} · {t.lang.toUpperCase()}
+              <div className="ticket-menu print-menu" onClick={e => e.stopPropagation()}>
+                <div className="print-menu-title">Печатные формы</div>
+                {templates.length === 0 && <div className="print-menu-empty">Шаблоны не загружены</div>}
+                <div className="print-menu-list">
+                  {templates.map(t => (
+                    <label key={t.id} className="print-menu-option">
+                      <input type="checkbox" checked={printSelected.includes(t.id)}
+                        onChange={() => togglePrintTemplate(t.id)} />
+                      <span className="print-menu-option-name">{t.name}</span>
+                      <span className="print-menu-option-lang">{t.lang.toUpperCase()}</span>
+                    </label>
+                  ))}
+                </div>
+                <div className="print-menu-actions">
+                  <button type="button" className="ticket-menu-item"
+                    onClick={() => { setPrintMenu(false); navigate(`/print-order/${order.id}`); }}>
+                    По умолчанию
                   </button>
-                ))}
+                  <button type="button" className="btn-primary" disabled={printSelected.length === 0}
+                    onClick={printSelectedTemplates}>
+                    <Printer size={14} /> Печать
+                  </button>
+                </div>
               </div>
             )}
           </div>

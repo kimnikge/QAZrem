@@ -37,11 +37,11 @@ export function getTemplateVariables() {
   return request<TemplateVariable[]>('/print-templates/variables');
 }
 
-export function createPrintTemplate(data: { name: string; content: string; is_default?: boolean }) {
+export function createPrintTemplate(data: { name: string; content: string; is_default?: boolean; lang?: 'ru' | 'kz' }) {
   return request<PrintTemplate>('/print-templates', { method: 'POST', body: JSON.stringify(data) });
 }
 
-export function updatePrintTemplate(id: number, data: { name: string; content: string; is_default?: boolean }) {
+export function updatePrintTemplate(id: number, data: { name: string; content: string; is_default?: boolean; lang?: 'ru' | 'kz' }) {
   return request<PrintTemplate>(`/print-templates/${id}`, { method: 'PUT', body: JSON.stringify(data) });
 }
 
